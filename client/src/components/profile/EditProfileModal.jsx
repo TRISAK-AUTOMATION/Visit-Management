@@ -7,7 +7,7 @@ import { useToast } from '../../lib/ToastContext';
 export default function EditProfileModal({ me, setMe, onClose, onSaved }) {
   const toast = useToast();
   const [form, setForm] = useState({
-    full_name: me.full_name, email: me.email || '', phone: me.phone || '',
+    full_name: me.full_name, full_name_en: me.full_name_en || '', email: me.email || '', phone: me.phone || '',
     position: me.position || '', department: me.department || '',
     email_notify: !!me.email_notify, avatar_url: me.avatar_url || ''
   });
@@ -53,6 +53,7 @@ export default function EditProfileModal({ me, setMe, onClose, onSaved }) {
           </label>
         </div>
         <div className="form-group"><label htmlFor="pe-name">ชื่อ-นามสกุล</label><input id="pe-name" value={form.full_name} onChange={set('full_name')} required /></div>
+        <div className="form-group"><label htmlFor="pe-name-en">ชื่อ-นามสกุล (ภาษาอังกฤษ)</label><input id="pe-name-en" value={form.full_name_en} onChange={set('full_name_en')} placeholder="เช่น Somchai Jaidee" lang="en" /></div>
         <div className="form-group"><label htmlFor="pe-mail">อีเมล</label><input id="pe-mail" value={form.email} onChange={set('email')} /></div>
         <div className="form-group"><label htmlFor="pe-phone">เบอร์โทร</label><input id="pe-phone" value={form.phone} onChange={set('phone')} /></div>
         <div className="form-group"><label htmlFor="pe-pos">ตำแหน่ง</label><input id="pe-pos" value={form.position} onChange={set('position')} /></div>

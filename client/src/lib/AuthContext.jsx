@@ -75,6 +75,33 @@ export function AuthProvider({ children }) {
     return () => { clearInterval(timer); window.removeEventListener('focus', tick); document.removeEventListener('visibilitychange', tick); };
   }, [me, refreshBadges]);
 
+  // แจ้งเตือนแบบทันที (Server-Sent Events /api/events): เซิร์ฟเวอร์ส่งสัญญาณเมื่อมีแจ้งเตือนใหม่ -> ดึงตัวเลขใหม่ภายใน 1-2 วินาที
+  // เปิดการเชื่อมต่อเฉพาะตอนแท็บมองเห็นอยู่ (กันเปิดหลายแท็บแล้วชนเพดานการเชื่อมต่อของเบราว์เซอร์) กลับมาที่แท็บ = ต่อใหม่ + เช็กทันที
+  // ถ้าต่อไม่ได้ (เช่น เซิร์ฟเวอร์รีสตาร์ท / proxy ไม่รองรับ) ยังมีการเช็กทุก 30 วินาทีด้านบนเป็นตัวสำรอง
+  useEffect(() => {
+    if (!me || typeof window.EventSource === 'undefined') return undefined;
+    let es = null;
+    let debounce = null;
+    const onNotify = () => {
+      clearTimeout(debounce);
+      debounce = setTimeout(() => {
+        refreshBadges(me);
+        window.dispatchEvent(new CustomEvent('trisak:realtime')); // ให้หน้าที่เปิดอยู่ (เช่น รายการรออนุมัติ) โหลดข้อมูลใหม่ได้ถ้าต้องการ
+      }, 300);
+    };
+    const open = () => {
+      if (es || document.visibilityState !== 'visible') return;
+      es = new EventSource('/api/events', { withCredentials: true });
+      es.addEventListener('notify', onNotify);
+      es.onerror = () => { if (es && es.readyState === EventSource.CLOSED) { es = null; } }; // เช่น session หมดอายุ (401) -> ไม่ต่อซ้ำ
+    };
+    const close = () => { if (es) { es.close(); es = null; } };
+    const onVis = () => (document.visibilityState === 'visible' ? open() : close());
+    open();
+    document.addEventListener('visibilitychange', onVis);
+    return () => { document.removeEventListener('visibilitychange', onVis); close(); clearTimeout(debounce); };
+  }, [me, refreshBadges]);
+
   const login = async (username, password, remember = false) => {
     await api.post('/api/auth/login', { username, password, remember });
     const user = await refreshMe();

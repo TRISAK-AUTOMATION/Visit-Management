@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Modal from './Modal';
 
-export default function QuickActions({ canVisit, canReport = true }) {
+export default function QuickActions({ canVisit, canReport = true, canSettings = false }) {
   const [open, setOpen] = useState(false);
   const nav = useNavigate();
   const types = [
@@ -17,7 +17,7 @@ export default function QuickActions({ canVisit, canReport = true }) {
         <button type="button" className="pd-q primary" onClick={() => setOpen(true)}>＋ สร้างคำขอใหม่</button>
         <Link className="pd-q" to="/calendar">📅 ปฏิทิน</Link>
         {canReport && <Link className="pd-q" to="/report">📊 รายงาน</Link>}
-        <Link className="pd-q" to="/settings">⚙ ตั้งค่า</Link>
+        {canSettings && <Link className="pd-q" to="/settings">⚙ ตั้งค่า</Link>}
       </div>
       {open && (
         <Modal title="สร้างคำขอใหม่" onClose={() => setOpen(false)} width={420} labelId="pd-new-title">

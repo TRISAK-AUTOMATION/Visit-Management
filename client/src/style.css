@@ -726,3 +726,76 @@ tbody tr:hover{background:#fafbfe;}
 .wait-banner.is-next{background:#eef2ff;border-color:#d6dcf5;color:#2f3d78;}
 .wait-banner.flush{margin:0;border-radius:0;border-width:0 0 1px;padding:10px 20px;}
 .badge.badge-soon{margin-left:4px;opacity:.85;font-weight:500;}
+
+/* ===== หน้าต่างใส่ความคิดเห็นตอนอนุมัติ (components/NoteDialog.jsx) — แบบ Bootstrap modal กลางจอ ===== */
+.nd-backdrop{position:fixed;inset:0;z-index:1000;background:rgba(11,21,48,.55);display:flex;align-items:center;justify-content:center;padding:16px;animation:nd-fade .15s ease-out;}
+.nd-dialog{width:500px;max-width:100%;background:#fff;border-radius:14px;box-shadow:0 24px 64px rgba(0,0,0,.28);overflow:hidden;animation:nd-pop .2s cubic-bezier(.2,.9,.3,1.2);}
+.nd-header{display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--border,#e2e8f0);}
+.nd-icon{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:18px;font-weight:700;color:#fff;}
+.nd-success .nd-icon{background:#16a34a;}
+.nd-danger .nd-icon{background:#dc2626;}
+.nd-warning .nd-icon{background:#f59e0b;}
+.nd-head-text{flex:1;min-width:0;}
+.nd-header h5{margin:0;font-size:16.5px;font-weight:700;color:#0f1d3d;}
+.nd-sub{font-size:12.5px;color:var(--text-400,#64748b);margin-top:2px;}
+.nd-x{flex:none;background:none;border:none;font-size:24px;line-height:1;color:#94a3b8;cursor:pointer;padding:2px 6px;border-radius:6px;}
+.nd-x:hover{background:#f1f5f9;color:#334155;}
+.nd-body{padding:16px 18px 8px;}
+.nd-msg{margin:0 0 12px;font-size:14px;line-height:1.6;color:#334155;white-space:pre-line;}
+.nd-body input.nd-input{height:42px;min-height:0;padding:8px 12px;resize:none;}
+.nd-label{display:block;font-size:13.5px;font-weight:600;margin-bottom:6px;color:#1e293b;}
+.nd-req{color:#dc2626;}
+.nd-input{width:100%;box-sizing:border-box;resize:vertical;min-height:84px;padding:10px 12px;font:inherit;font-size:14px;border:1px solid #cbd5e1;border-radius:9px;outline:none;transition:border-color .15s,box-shadow .15s;}
+.nd-input:focus{border-color:#86b7fe;box-shadow:0 0 0 .25rem rgba(13,110,253,.18);}
+.nd-input.is-invalid{border-color:#dc2626;box-shadow:0 0 0 .2rem rgba(220,38,38,.15);}
+.nd-hint{font-size:11.5px;color:#94a3b8;margin-top:5px;text-align:right;}
+.nd-err{font-size:12.5px;color:#dc2626;margin-top:5px;}
+.nd-footer{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px 16px;}
+.nd-ok{color:#fff;border:none;min-width:110px;justify-content:center;text-align:center;}
+.nd-footer .btn{justify-content:center;}
+.nd-ok-success{background:#16a34a;} .nd-ok-success:hover{background:#15803d;}
+.nd-ok-danger{background:#dc2626;} .nd-ok-danger:hover{background:#b91c1c;}
+.nd-ok-warning{background:#f59e0b;} .nd-ok-warning:hover{background:#d97706;}
+.nd-info .nd-icon{background:#2f5bff;}
+.nd-ok-info{background:#2f5bff;} .nd-ok-info:hover{background:#1d47e0;}
+@keyframes nd-fade{from{opacity:0;}to{opacity:1;}}
+@keyframes nd-pop{from{opacity:0;transform:translateY(-14px) scale(.97);}to{opacity:1;transform:none;}}
+@media (max-width:560px){.nd-footer .btn{flex:1;}}
+/* หน้าอนุมัติ: แยก "รอฉันอนุมัติ" / "รอผู้อื่นก่อน" ในแท็บรออนุมัติ */
+.pend-split{display:inline-flex;gap:4px;padding:4px;margin:0 0 12px;background:#eef1f8;border-radius:12px;}
+.pend-split button{border:0;background:transparent;font:inherit;font-size:13px;font-weight:600;color:var(--text-600);padding:7px 14px;border-radius:9px;cursor:pointer;}
+.pend-split button b{display:inline-block;min-width:20px;margin-left:4px;padding:0 6px;border-radius:99px;background:#dfe4f0;color:var(--text-900);font-size:11.5px;}
+.pend-split button.on{background:#fff;color:var(--blue-600);box-shadow:0 1px 4px rgba(20,27,45,.1);}
+.pend-split button.on b{background:var(--blue-600);color:#fff;}
+/* วันลาคงเหลือ (components/LeaveQuota.jsx) */
+.lq-line{margin-top:6px;font-size:12.5px;line-height:1.6;color:var(--text-600);background:#f3f6ff;border:1px solid #dbe5ff;border-radius:9px;padding:6px 10px;}
+.lq-line b{color:var(--text-900);}
+.lq-line.zero{background:#fff7e6;border-color:#f5d9a0;}
+.lq-line.over{background:#fff1f0;border-color:#f6c4bf;color:#b42318;}
+.lq-line.over b{color:#b42318;}
+.lq-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0 16px;}
+.lq-card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;box-shadow:var(--shadow);}
+.lq-card span{font-size:12px;color:var(--text-600);font-weight:600;}
+.lq-card b{font-size:20px;color:var(--text-900);}
+.lq-card small{font-size:11.5px;color:var(--text-400);}
+.lq-card.zero b{color:#c9670f;}
+@media (max-width:640px){.lq-strip{grid-template-columns:1fr;gap:8px;}.lq-card{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:4px 10px;}.lq-card small{flex-basis:100%;}}
+
+/* ---------- ประกาศ (ป๊อปอัปตอนเข้าระบบ) + สรุปวันนี้ใครลา/ไป Visit ---------- */
+.ann-item{display:flex;flex-direction:column;gap:14px;}
+.ann-img{display:block;max-width:100%;max-height:60vh;margin:0 auto;border-radius:12px;border:1px solid var(--border);object-fit:contain;background:#f8fafc;}
+.ann-body{font-size:15px;line-height:1.75;color:#1e293b;white-space:pre-line;word-break:break-word;}
+.ann-empty{margin:4px 0;color:#94a3b8;font-size:13.5px;}
+.ann-sum-date{font-weight:700;color:#1e3a8a;margin-bottom:12px;}
+.ann-sum-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+.ann-sum section{border:1px solid var(--border);border-radius:12px;padding:12px 14px;background:#f8faff;}
+.ann-sum h4{margin:0 0 8px;font-size:14px;display:flex;justify-content:space-between;align-items:center;}
+.ann-sum h4 span{font-size:12px;font-weight:600;color:#2f5bff;background:#e8eeff;border-radius:999px;padding:2px 9px;}
+.ann-sum ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto;}
+.ann-sum li{background:#fff;border:1px solid #e8edf7;border-radius:9px;padding:8px 10px;font-size:13.5px;}
+.ann-sum li small{color:#64748b;}
+.ann-sub{font-size:12.5px;color:#475569;margin-top:2px;}
+.ann-check{display:flex;align-items:flex-start;gap:8px;font-weight:400;font-size:13.5px;margin:6px 0;cursor:pointer;}
+.ann-check input{width:auto;margin-top:3px;}
+@media (max-width:640px){.ann-sum-cols{grid-template-columns:1fr;}}
+.ann-count{flex:1;text-align:center;font-size:12.5px;color:#94a3b8;font-weight:600;}

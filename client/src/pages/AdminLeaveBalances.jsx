@@ -4,6 +4,7 @@ import Layout from '../components/Layout';
 import PageHero from '../components/PageHero';
 import { api } from '../lib/api';
 import { useToast } from '../lib/ToastContext';
+import { confirmDialog } from '../lib/ConfirmContext';
 
 const LEAVE_TYPES = [
   { key: 'ลาพักร้อน', col: 'vacation_total' },
@@ -148,19 +149,20 @@ export default function AdminLeaveBalances() {
             <tbody>
               {filtered.map(r => (
                 <tr key={r.id}>
-                  <td>{r.full_name}{r.auto_entitlement && <span className="badge approved" style={{ marginLeft: 6, fontSize: 10 }} title="คำนวณสิทธิ์อัตโนมัติตามอายุงาน">อัตโนมัติ</span>}</td>
-                  <td>{r.department || '-'}</td>
-                  <td>{r.start_date ? <>{fmtThai(r.start_date)}<br /><span className="muted" style={{ fontSize: 11.5 }}>{tenureText(r.tenure_months)}</span></> : <span className="muted">ยังไม่ระบุ</span>}</td>
-                  <td>{r.balance.vacation_total}</td>
-                  <td>{r.balance.vacation_used}</td>
-                  <td>{Math.max(0, r.balance.vacation_total - r.balance.vacation_used)}</td>
-                  <td>{r.balance.personal_total}</td>
-                  <td>{r.balance.personal_used}</td>
-                  <td>{Math.max(0, r.balance.personal_total - r.balance.personal_used)}</td>
-                  <td>{r.balance.sick_total}</td>
-                  <td>{r.balance.sick_used}</td>
-                  <td>{Math.max(0, r.balance.sick_total - r.balance.sick_used)}</td>
-                  <td><button className="btn btn-outline btn-sm" onClick={() => openEdit(r)}>แก้ไขสิทธิ์</button></td>
+                  {/* หัวตาราง 2 ชั้น — ใส่ data-label เองทุกช่อง (ตัวเติมอัตโนมัติใน Layout ใช้กับหัวชั้นเดียวเท่านั้น) มือถือจะได้รู้ว่าเลขไหนคืออะไร */}
+                  <td data-label="ชื่อ-นามสกุล">{r.full_name}{r.auto_entitlement && <span className="badge approved" style={{ marginLeft: 6, fontSize: 10 }} title="คำนวณสิทธิ์อัตโนมัติตามอายุงาน">อัตโนมัติ</span>}</td>
+                  <td data-label="แผนก">{r.department || '-'}</td>
+                  <td data-label="วันเริ่มงาน / อายุงาน">{r.start_date ? <>{fmtThai(r.start_date)}<br /><span className="muted" style={{ fontSize: 11.5 }}>{tenureText(r.tenure_months)}</span></> : <span className="muted">ยังไม่ระบุ</span>}</td>
+                  <td data-label="ลาพักร้อน · สิทธิ์">{r.balance.vacation_total}</td>
+                  <td data-label="ลาพักร้อน · ใช้ไป">{r.balance.vacation_used}</td>
+                  <td data-label="ลาพักร้อน · คงเหลือ"><b>{Math.max(0, r.balance.vacation_total - r.balance.vacation_used)}</b></td>
+                  <td data-label="ลากิจ · สิทธิ์">{r.balance.personal_total}</td>
+                  <td data-label="ลากิจ · ใช้ไป">{r.balance.personal_used}</td>
+                  <td data-label="ลากิจ · คงเหลือ"><b>{Math.max(0, r.balance.personal_total - r.balance.personal_used)}</b></td>
+                  <td data-label="ลาป่วย · สิทธิ์">{r.balance.sick_total}</td>
+                  <td data-label="ลาป่วย · ใช้ไป">{r.balance.sick_used}</td>
+                  <td data-label="ลาป่วย · คงเหลือ"><b>{Math.max(0, r.balance.sick_total - r.balance.sick_used)}</b></td>
+                  <td data-label=""><button className="btn btn-outline btn-sm" onClick={() => openEdit(r)}>แก้ไขสิทธิ์</button></td>
                 </tr>
               ))}
             </tbody>
@@ -308,7 +310,7 @@ function HolidaysPanel() {
     catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
   };
   const del = async (h) => {
-    if (!window.confirm(`ลบวันหยุด "${h.name}" (${fmtThai(h.holiday_date)}) หรือไม่?\n(ไม่กระทบใบลาที่ยื่นไปแล้ว)`)) return;
+    if (!(await confirmDialog(`ลบวันหยุด "${h.name}" (${fmtThai(h.holiday_date)}) หรือไม่?\n(ไม่กระทบใบลาที่ยื่นไปแล้ว)`, { tone: 'danger', confirm: 'ลบวันหยุด' }))) return;
     try { await api.del(`/api/holidays/${h.id}`); load(); } catch (e) { toast(e.message, 'error'); }
   };
   return (

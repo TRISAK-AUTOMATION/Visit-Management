@@ -5,7 +5,7 @@ const nodemailer = require('nodemailer');
 const { toThaiDate } = require('./dateFormat');
 
 const APP_BASE_URL = process.env.APP_BASE_URL || 'http://localhost:3000';
-const MAIL_FROM = process.env.MAIL_FROM || 'TRISAK Visit Management <no-reply@trisak.co.th>';
+const MAIL_FROM = process.env.MAIL_FROM || 'TRISAK Management <no-reply@trisak.co.th>';
 
 let transporter = null;
 
@@ -123,7 +123,7 @@ function brandBar() {
       <table role="presentation" cellpadding="0" cellspacing="0">
         <tr>
           <td bgcolor="#2f5bff" style="background-color:#2f5bff;width:30px;height:30px;text-align:center;vertical-align:middle;font-weight:700;color:#ffffff;font-size:14px;font-family:${FONT};border-radius:7px;">T</td>
-          <td style="padding-left:10px;vertical-align:middle;color:#f3f4f6;font-size:13px;font-weight:700;letter-spacing:0.4px;font-family:${FONT};">TRISAK <span style="color:#8b93a3;font-weight:400;">Visit Management</span></td>
+          <td style="padding-left:10px;vertical-align:middle;color:#f3f4f6;font-size:13px;font-weight:700;letter-spacing:0.4px;font-family:${FONT};">TRISAK <span style="color:#8b93a3;font-weight:400;">Management</span></td>
         </tr>
       </table>
     </td>
@@ -231,7 +231,7 @@ function emailFooter(noteText) {
       <hr style="border:none;border-top:1px solid #eef1f6;margin:0 0 16px 0;"/>
       <div style="color:#9aa4b2;font-size:11.5px;line-height:1.7;font-family:${FONT};">
         ${noteText}<br/>
-        อีเมลนี้ส่งโดยระบบอัตโนมัติ TRISAK Visit Management — กรุณาอย่าตอบกลับอีเมลฉบับนี้
+        อีเมลนี้ส่งโดยระบบอัตโนมัติ TRISAK Management — กรุณาอย่าตอบกลับอีเมลฉบับนี้
       </div>
     </td>
   </tr>`;
@@ -333,4 +333,19 @@ async function sendRevisionEmail({ to, requesterName, vr, approverName, note, sh
   return sendMail({ to, subject: `[ส่งกลับแก้ไข] คำขอออกนอกสถานที่${codeSuffix}`, html });
 }
 
-module.exports = { escapeHtml, isValidEmail, sendMail, sendNewRequestEmail, sendDecisionEmail, sendRevisionEmail, APP_BASE_URL };
+// อีเมลเตือนตามเวลา (ก่อนวัน Visit / ใบใกล้ถึงวันแต่ยังไม่อนุมัติ / ยังไม่บันทึกผลหลังเข้าพบ) — ใช้ดีไซน์เดียวกับอีเมลอื่น
+async function sendReminderEmail({ to, name, title, icon, color = "#2f5bff", intro, rows, url, cta, code, footer }) {
+  const html = emailShell(`
+    ${brandBar()}
+    ${hero({ accentColor: color, icon, title, codeText: code ? "#" + code : "" })}
+    ${introText(`เรียนคุณ ${escapeHtml(name)},<br/>${intro}`)}
+    ${detailCard(rows)}
+    <tr>
+      <td style="padding:22px 32px 6px 32px;">${ctaButton(APP_BASE_URL + url, cta + " &rarr;", color)}</td>
+    </tr>
+    ${emailFooter(footer || "ปิดการรับอีเมลแจ้งเตือนได้ที่หน้าโปรไฟล์ของฉัน")}
+  `);
+  return sendMail({ to, subject: `[เตือน] ${title}${code ? " #" + code : ""}`, html });
+}
+
+module.exports = { escapeHtml, isValidEmail, sendMail, sendNewRequestEmail, sendDecisionEmail, sendRevisionEmail, sendReminderEmail, APP_BASE_URL };

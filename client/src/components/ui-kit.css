@@ -269,3 +269,24 @@ tbody tr{transition:background .15s;}
 .ux-danger-row .grow{flex:1;min-width:200px;}
 .ux-danger-row b{display:block;font-size:14.5px;color:var(--text-900);}
 .ux-danger-row small{display:block;margin-top:2px;font-size:12px;color:var(--text-600);line-height:1.55;}
+
+/* ===== หน้า Template อนุมัติ: โทนน้ำเงิน-ขาว (เฉพาะหน้านี้ ครอบด้วย .tpl-bw) ===== */
+.tpl-bw .ux-status{background:#e8efff;color:#1c3a8c;}
+.tpl-bw .ux-status.off{background:#eef0f5;color:#79839a;}
+.tpl-bw .ux-dot{background:#2f5bff;}
+.tpl-bw .ux-dot.off{background:#b7bfd0;}
+.tpl-bw .ux-modal-head .ux-status{background:#fff;color:#1c3a8c;}
+.tpl-bw .ux-switch input:checked + .trk{background:#2f5bff;}
+.tpl-bw .ux-node.step{background:#e3ecff;color:#1c3a8c;}
+.tpl-bw .ux-node.final{background:#2f5bff;color:#fff;}
+.tpl-bw .ux-step.final .ux-step-no{background:linear-gradient(135deg,#1c3a8c,#2f5bff);box-shadow:0 6px 14px rgba(28,58,140,.32);}
+.tpl-bw .ux-callout{background:#f3f6ff;border-color:#c6d3ff;color:#1c3a8c;}
+.tpl-bw .ux-callout .warn{color:#b45309;}
+.tpl-bw .ux-step-card{background:#fff;}
+.tpl-bw .rx-orb.o3{background:radial-gradient(circle,rgba(255,255,255,.2),rgba(255,255,255,0) 70%);}
+/* หัวบาง (ใช้กับป๊อปอัปประกาศ) — เนื้อหาสำคัญกว่าหัว */
+.ux-modal.compact .ux-modal-head{padding:10px 14px 10px 16px;gap:10px;}
+.ux-modal.compact .ux-modal-ico{width:32px;height:32px;border-radius:10px;}
+.ux-modal.compact .ux-modal-title h3{font-size:15.5px;}
+.ux-modal.compact .ux-modal-x{width:30px;height:30px;border-radius:9px;}
+.ux-modal.compact .ux-modal-body{padding:14px 16px 16px;}

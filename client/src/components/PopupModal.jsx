@@ -6,15 +6,15 @@ import './ui-kit.css';
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
-export default function PopupModal({ title, subtitle, icon = 'layers', tone = 'blue', onClose, canClose, actions, footer, children, width, labelId = 'ux-modal-title' }) {
+export default function PopupModal({ title, subtitle, icon = 'layers', tone = 'blue', onClose, canClose, actions, footer, children, width, labelId = 'ux-modal-title', compact = false }) {
   const ref = useRef(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const [closing, setClosing] = useState(false);
 
-  const requestClose = () => {
+  const requestClose = async () => {
     if (closing) return;
-    if (canClose && !canClose()) return; // เช่น ยืนยันก่อนปิดเมื่อมีการแก้ไขที่ยังไม่บันทึก
+    if (canClose && !(await canClose())) return; // เช่น ยืนยันก่อนปิดเมื่อมีการแก้ไขที่ยังไม่บันทึก
     setClosing(true);
     setTimeout(() => closeRef.current(), 150);
   };
@@ -50,9 +50,9 @@ export default function PopupModal({ title, subtitle, icon = 'layers', tone = 'b
 
   return (
     <div className="ux-modal-bg" onMouseDown={(e) => { if (e.target === e.currentTarget) requestClose(); }}>
-      <div className={`ux-modal${closing ? ' closing' : ''}`} ref={ref} role="dialog" aria-modal="true" aria-labelledby={labelId} tabIndex={-1} style={width ? { width: Math.min(width, 1400) } : undefined}>
+      <div className={`ux-modal${compact ? ' compact' : ''}${closing ? ' closing' : ''}`} ref={ref} role="dialog" aria-modal="true" aria-labelledby={labelId} tabIndex={-1} style={width ? { width: Math.min(width, 1400) } : undefined}>
         <div className={`ux-modal-head tone-${tone}`}>
-          <span className="ux-modal-ico"><RIcon name={icon} size={24} /></span>
+          <span className="ux-modal-ico"><RIcon name={icon} size={compact ? 17 : 24} /></span>
           <div className="ux-modal-title">
             <h3 id={labelId}>{title}</h3>
             {subtitle ? <p>{subtitle}</p> : null}

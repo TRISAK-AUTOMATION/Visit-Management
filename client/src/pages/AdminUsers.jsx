@@ -4,11 +4,14 @@ import Layout from '../components/Layout';
 import PageHero from '../components/PageHero';
 import { api, ROLE_TH } from '../lib/api';
 import { useToast } from '../lib/ToastContext';
+import { createPortal } from 'react-dom';
+import { useNoteDialog } from '../components/NoteDialog';
 
-const emptyForm = { username: '', password: '', full_name: '', email: '', phone: '', position: '', departments: [], role: 'Employee' };
+const emptyForm = { username: '', password: '', full_name: '', full_name_en: '', email: '', phone: '', position: '', departments: [], role: 'Employee' };
 
 export default function AdminUsers() {
   const toast = useToast();
+  const { askNote, noteDialog } = useNoteDialog(); // หน้าต่างยืนยันกลางจอ (แทน confirm/prompt ของเบราว์เซอร์)
   const [users, setUsers] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [editing, setEditing] = useState(undefined);
@@ -24,7 +27,7 @@ export default function AdminUsers() {
   };
 
   const addDepartment = async () => {
-    const name = (prompt('ชื่อแผนกใหม่:') || '').trim();
+    const name = await askNote('x', { icon: '+', tone: 'success', title: 'เพิ่มแผนกใหม่', input: 'text', label: 'ชื่อแผนก', placeholder: 'เช่น IT, Sales', confirm: 'เพิ่มแผนก', required: true, hint: ' ' });
     if (!name) return;
     try {
       const { departments } = await api.post('/api/departments', { name });
@@ -40,7 +43,7 @@ export default function AdminUsers() {
     setEditing(u || null);
     setForm(u
       ? {
-        username: u.username, password: '', full_name: u.full_name, email: u.email || '', phone: u.phone || '',
+        username: u.username, password: '', full_name: u.full_name, full_name_en: u.full_name_en || '', email: u.email || '', phone: u.phone || '',
         position: u.position || '', departments: Array.isArray(u.departments) && u.departments.length ? u.departments : (u.department ? [u.department] : []),
         role: u.role
       }
@@ -70,19 +73,23 @@ export default function AdminUsers() {
     } catch (err) { toast(err.message, 'error'); }
   };
 
-  const remove = async (id) => {
-    if (!confirm('ยืนยันลบผู้ใช้รายนี้หรือไม่?')) return;
+  const remove = async (u) => {
+    const ok = await askNote('x', { icon: '!', tone: 'danger', title: 'ลบผู้ใช้', subtitle: u.full_name, input: 'none',
+      message: `ยืนยันลบบัญชี ${u.full_name} (${u.username}) ออกจากระบบ?
+การลบย้อนกลับไม่ได้ ถ้าแค่ไม่ให้เข้าใช้งานชั่วคราว แนะนำให้ใช้ "ระงับใช้งาน" แทน`, confirm: 'ลบผู้ใช้' });
+    if (ok === null) return;
     try {
-      await api.del(`/api/users/${id}`);
+      await api.del(`/api/users/${u.id}`);
       toast('ลบสำเร็จ', 'success');
       load();
     } catch (err) { toast(err.message, 'error'); }
   };
 
   const resetPassword = async (u) => {
-    const pw = prompt(`ตั้งรหัสผ่านใหม่ให้ ${u.full_name} (อย่างน้อย 6 ตัวอักษร)\nแจ้งรหัสนี้ให้เจ้าตัว แล้วให้เปลี่ยนเองที่หน้าโปรไฟล์หลังเข้าสู่ระบบ`);
+    const pw = await askNote('x', { icon: '🔑', tone: 'warning', title: 'รีเซ็ตรหัสผ่าน', subtitle: `${u.full_name} (${u.username})`, input: 'password',
+      message: 'แจ้งรหัสนี้ให้เจ้าตัว แล้วให้เปลี่ยนเองที่หน้าโปรไฟล์หลังเข้าสู่ระบบ', label: 'รหัสผ่านใหม่', placeholder: 'อย่างน้อย 6 ตัวอักษร',
+      minLength: 6, required: true, hint: 'อย่างน้อย 6 ตัวอักษร', confirm: 'ตั้งรหัสผ่านใหม่' });
     if (pw === null) return;
-    if (pw.length < 6) { toast('รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร', 'error'); return; }
     try {
       await api.put(`/api/users/${u.id}/password`, { new_password: pw });
       toast(`รีเซ็ตรหัสผ่านของ ${u.full_name} สำเร็จ`, 'success');
@@ -91,7 +98,11 @@ export default function AdminUsers() {
 
   const toggleActive = async (u) => {
     const willActivate = !u.is_active;
-    if (!confirm(willActivate ? `ยืนยันเปิดใช้งานบัญชีของ ${u.full_name}?` : `ยืนยันระงับการใช้งานบัญชีของ ${u.full_name}?`)) return;
+    const ok = await askNote('x', willActivate
+      ? { icon: '✓', tone: 'success', title: 'เปิดใช้งานบัญชี', subtitle: u.full_name, input: 'none', message: `ยืนยันเปิดใช้งานบัญชีของ ${u.full_name}? เจ้าตัวจะเข้าสู่ระบบได้อีกครั้ง`, confirm: 'เปิดใช้งาน' }
+      : { icon: '⏸', tone: 'warning', title: 'ระงับการใช้งานบัญชี', subtitle: u.full_name, input: 'none', message: `ยืนยันระงับการใช้งานบัญชีของ ${u.full_name}?
+เจ้าตัวจะเข้าสู่ระบบไม่ได้จนกว่าจะเปิดใช้งานอีกครั้ง ข้อมูลเดิมยังอยู่ครบ`, confirm: 'ระงับใช้งาน' });
+    if (ok === null) return;
     try {
       await api.patch(`/api/users/${u.id}/active`, { is_active: willActivate });
       toast(willActivate ? 'เปิดใช้งานบัญชีสำเร็จ' : 'ระงับการใช้งานบัญชีสำเร็จ', 'success');
@@ -175,7 +186,7 @@ export default function AdminUsers() {
                     <button className="btn btn-outline btn-sm" onClick={() => openForm(u)}>แก้ไข</button>{' '}
                     <button className="btn btn-outline btn-sm" onClick={() => resetPassword(u)}>รีเซ็ตรหัส</button>{' '}
                     <button className="btn btn-outline btn-sm" onClick={() => toggleActive(u)}>{u.is_active ? 'ระงับใช้งาน' : 'เปิดใช้งาน'}</button>{' '}
-                    <button className="btn btn-danger btn-sm" onClick={() => remove(u.id)}>ลบ</button>
+                    <button className="btn btn-danger btn-sm" onClick={() => remove(u)}>ลบ</button>
                   </td>
                 </tr>
               ))}
@@ -197,7 +208,8 @@ export default function AdminUsers() {
         ));
       })()}
 
-      {editing !== undefined && (
+      {noteDialog}
+      {editing !== undefined && createPortal(
         <div className="modal-bg" onClick={(e) => { if (e.target === e.currentTarget) setEditing(undefined); }}>
           <div className="modal">
             <div className="modal-head">
@@ -213,6 +225,7 @@ export default function AdminUsers() {
                   </>
                 )}
                 <div className="form-group"><label>ชื่อ-นามสกุล <span className="req">*</span></label><input value={form.full_name} onChange={set('full_name')} required /></div>
+                <div className="form-group"><label>ชื่อ-นามสกุล (ภาษาอังกฤษ)</label><input value={form.full_name_en} onChange={set('full_name_en')} placeholder="เช่น Somchai Jaidee" lang="en" /></div>
                 <div className="form-group"><label>อีเมล</label><input value={form.email} onChange={set('email')} /></div>
                 <div className="form-group"><label>เบอร์โทร</label><input value={form.phone} onChange={set('phone')} /></div>
                 <div className="form-group"><label>ตำแหน่ง</label><input value={form.position} onChange={set('position')} /></div>
@@ -250,7 +263,8 @@ export default function AdminUsers() {
               </form>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </Layout>
   );

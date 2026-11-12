@@ -85,7 +85,7 @@ export default function OTRequest() {
         ot_date: r.ot_date, time_from: r.time_from, time_to: r.time_to,
         day_type: r.day_type || calendarDayType(r.ot_date),
         ot_type: r.ot_type || '', customer_id: r.customer_id || '', project_no: r.project_no || '', job_no: r.job_no || '',
-        location: r.location || '', work_detail: r.work_detail || '', reason: r.reason || '', notes: r.notes || ''
+        location: r.location || '', work_detail: r.work_detail || '', reason: [r.reason, r.notes].map(s => (s || '').trim()).filter(Boolean).join('\n'), notes: '' // ใบเก่าที่มีหมายเหตุ: ย้ายมารวมในช่องเหตุผล
       });
       setCustomerQuery(r.customer_id ? `${r.customer_code} - ${r.customer_name}` : '');
     }).catch(err => toast(err.message, 'error'));
@@ -263,13 +263,10 @@ export default function OTRequest() {
                 <label htmlFor="ot-work-detail">รายละเอียดงานที่ทำ <span className="req">*</span></label>
                 <textarea id="ot-work-detail" value={form.work_detail} onChange={set('work_detail')} placeholder="อธิบายงานที่ทำในช่วง OT นี้" required />
               </div>
+              {/* เหตุผล + หมายเหตุ รวมเป็นช่องเดียว (เก็บใน reason) — ฟิลด์ notes เดิมยังอยู่ใน DB เพื่อใบเก่า */}
               <div className="form-group full">
-                <label>เหตุผลในการทำ OT</label>
-                <textarea value={form.reason} onChange={set('reason')} placeholder="เช่น งานเร่งด่วน, ลูกค้าต้องการด่วน" />
-              </div>
-              <div className="form-group full">
-                <label>หมายเหตุเพิ่มเติม</label>
-                <textarea value={form.notes} onChange={set('notes')} />
+                <label>เหตุผล / หมายเหตุ</label>
+                <textarea value={form.reason} onChange={set('reason')} placeholder="ทำไมต้องทำนอกเวลา เช่น งานเร่งด่วน, ลูกค้าต้องการด่วน, ทำได้หลังเลิกงานเท่านั้น" />
               </div>
             </div>
             <div className="form-actions">

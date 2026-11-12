@@ -129,7 +129,7 @@ export default function Login() {
             <div className="tl-hello">{greetingFor(now)}</div>
             <div className="tl-date">{dateText} · {timeText} น.</div>
           </div>
-          <h2 className="tl-title tl-rise" style={{ '--d': '.2s' }}>Visit Management System</h2>
+          <h2 className="tl-title tl-rise" style={{ '--d': '.2s' }}>Management System</h2>
           <p className="tl-desc tl-rise" style={{ '--d': '.28s' }}>
             ระบบบริหารจัดการคำขอออกนอกสถานที่ ลา และ OT ตั้งแต่สร้างคำขอ
             อนุมัติผ่านอีเมล ไปจนถึงติดตามผลและออกรายงาน

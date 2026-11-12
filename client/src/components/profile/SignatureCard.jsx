@@ -6,6 +6,7 @@ import { useToast } from '../../lib/ToastContext';
 import { useAuth } from '../../lib/AuthContext';
 import SignatureEditor from '../SignatureEditor';
 import { markSignatureSet } from '../SignatureGate';
+import { confirmDialog } from '../../lib/ConfirmContext';
 
 export default function SignatureCard() {
   const toast = useToast();
@@ -20,7 +21,7 @@ export default function SignatureCard() {
   }, []);
 
   const remove = async () => {
-    if (!window.confirm('ลบลายเซ็นของคุณออกจากระบบ? เอกสารจะแสดงเป็นชื่อแทนลายเซ็น')) return;
+    if (!(await confirmDialog('ลบลายเซ็นของคุณออกจากระบบ? เอกสารจะแสดงเป็นชื่อแทนลายเซ็น', { tone: 'danger', confirm: 'ลบลายเซ็น' }))) return;
     setBusy(true);
     try { await api.del('/api/users/me/signature'); setUrl(null); markSignatureSet(me?.id, false); toast('ลบลายเซ็นแล้ว', 'success'); }
     catch (err) { toast(err.message || 'ลบไม่สำเร็จ', 'error'); }

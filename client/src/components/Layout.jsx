@@ -5,6 +5,7 @@ import { useAuth } from '../lib/AuthContext';
 import { ROLE_TH, canAccessVisit } from '../lib/api';
 import { getPinnedAdminTools } from '../lib/pinnedTools';
 import NotificationBell from './NotificationBell';
+import AnnouncementGate from './AnnouncementPopup';
 import { usePageContent } from '../lib/PageContentContext';
 
 // เครื่องมือผู้ดูแลระบบทั้งหมด - อยู่ที่หน้า "ตั้งค่า" เป็นหลัก เลือกปักหมุดบางอันให้โชว์ในเมนูซ้ายได้ (ดู pinnedTools.js)
@@ -19,6 +20,7 @@ export const ADMIN_TOOLS = [
   { href: '/admin-data-retention', icon: '\uD83D\uDDD1', label: 'ลบข้อมูลอัตโนมัติ', desc: 'กำหนดระยะเวลาเก็บข้อมูลก่อนลบ' },
   { href: '/admin-system-logs', icon: '\uD83D\uDCDC', label: 'System Logs', desc: 'Audit trail การกระทำสำคัญของระบบ' },
   { href: '/admin-email-settings', icon: '\uD83D\uDCE7', label: 'ตั้งค่าอีเมล', desc: 'เลือกข้อมูลที่แสดงในอีเมลแจ้งอนุมัติ' },
+  { href: '/admin-announcements', icon: '📢', label: 'ประกาศ', desc: 'ป๊อปอัปประกาศตอนเข้าระบบ + สรุปวันนี้ใครลา/ไป Visit' },
   { href: '/admin-pdf-settings', icon: '\uD83C\uDFA8', label: 'ออกแบบ PDF', desc: 'ปรับสี/โลโก้/หัวเอกสารของใบ PDF' },
 ];
 
@@ -31,8 +33,8 @@ const VISIT_STAGES = [
   { href: '/my-requests?status=pending', icon: '\u23F3', label: 'รออนุมัติ', badgeKey: 'vPending', badgeTone: 'soft' },
   { href: '/my-requests?status=revision', icon: '\uD83D\uDD04', label: 'รอแก้ไข', badgeKey: 'vRevision', badgeTone: 'warn' },
   { href: '/my-requests?status=approved', icon: '\u2705', label: 'Approve@Visiting', badgeKey: 'vApproved', badgeTone: 'soft' },
-  { href: '/my-requests?status=completed', icon: '\uD83C\uDFC1', label: 'Visit Completed', badgeKey: 'vCompleted', badgeTone: 'soft' },
-  { href: '/my-requests?status=rejected', icon: '\u26D4', label: 'ไม่อนุมัติ', badgeKey: 'vRejected', badgeTone: 'soft' },
+  { href: '/my-requests?status=completed', icon: '\uD83C\uDFC1', label: 'Visit Completed' }, // สถานะจบแล้ว: ไม่แสดงตัวเลข (นับสะสมไปเรื่อยๆ ไม่มีงานต้องทำต่อ)
+  { href: '/my-requests?status=rejected', icon: '\u26D4', label: 'ไม่อนุมัติ' },
   { href: '/my-requests', icon: '\uD83D\uDCCB', label: 'My Requests' },
 ];
 
@@ -42,8 +44,8 @@ const requestStages = (create, createLabel, createIcon, listPath, listLabel, pre
   { href: `${listPath}?status=draft`, icon: '\u270F\uFE0F', label: 'ฉบับร่าง', badgeKey: `${prefix}Draft`, badgeTone: 'soft' },
   { href: `${listPath}?status=pending`, icon: '\u23F3', label: 'รออนุมัติ', badgeKey: `${prefix}Pending`, badgeTone: 'soft' },
   { href: `${listPath}?status=revision`, icon: '\uD83D\uDD04', label: 'รอแก้ไข', badgeKey: `${prefix}Revision`, badgeTone: 'warn' },
-  { href: `${listPath}?status=approved`, icon: '\u2705', label: 'อนุมัติแล้ว', badgeKey: `${prefix}Approved`, badgeTone: 'soft' },
-  { href: `${listPath}?status=rejected`, icon: '\u26D4', label: 'ไม่อนุมัติ', badgeKey: `${prefix}Rejected`, badgeTone: 'soft' },
+  { href: `${listPath}?status=approved`, icon: '\u2705', label: 'อนุมัติแล้ว' }, // จบแล้ว: ไม่แสดงตัวเลข
+  { href: `${listPath}?status=rejected`, icon: '\u26D4', label: 'ไม่อนุมัติ' },
   { href: listPath, icon: '\uD83D\uDCCB', label: listLabel },
 ];
 const LEAVE_STAGES = requestStages('/leave-request', 'สร้างคำขอลา', '\uD83C\uDFD6', '/my-leave', 'การลาของฉัน', 'l');
@@ -115,7 +117,8 @@ function buildMenu(me) {
   // "ทีมของฉัน" โชว์ตามสิทธิ์จริง (can_evaluate) ไม่ใช่ role ตายตัว เพราะ Admin อาจมอบสิทธิ์พิเศษให้พนักงาน role Employee ก็ได้
   if (me.can_evaluate) items.push({ href: '/my-team', icon: '\uD83C\uDFC5', label: 'ทีมของฉัน' });
   // Report: ทุกคนเห็นเมนู (Approver/Admin = ทุกคน, พนักงาน = ของตัวเอง)
-  items = items.concat(MENU.tail.filter(item => (item.href !== '/customers' || me.role === 'Admin')));
+  // Customer / ตั้งค่า: เฉพาะ Admin (หน้าตั้งค่าของพนักงานทั่วไปซ้ำกับเมนูข้างทั้งหมด)
+  items = items.concat(MENU.tail.filter(item => (!['/customers', '/settings'].includes(item.href) || me.role === 'Admin')));
   // เครื่องมือ Admin ย้ายไปรวมไว้ที่หน้า "ตั้งค่า" ทั้งหมดแล้ว (กันเมนูซ้ายยาวเกินไป)
   // จะโชว์ตรงนี้เฉพาะอันที่ผู้ใช้เลือกปักหมุดเองเท่านั้น (สูงสุด 4 อัน ดูหน้าตั้งค่า)
   if (me.role === 'Admin') {
@@ -215,11 +218,12 @@ export default function Layout({ title, children }) {
 
   return (
     <div className="app">
+      <AnnouncementGate />{/* ป๊อปอัปประกาศ + สรุปวันนี้ใครลา/ไป Visit (ขึ้นครั้งแรกหลังเข้าระบบ) */}
       <div className={`sidebar-backdrop ${sidebarOpen ? 'open' : ''}`} onClick={closeSidebar} />
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="brand">
           <div className="brand-mark">T</div>
-          <div className="brand-text"><b>TRISAK</b><span>VISIT MANAGEMENT</span></div>
+          <div className="brand-text"><b>TRISAK</b><span>MANAGEMENT</span></div>
         </div>
         <Link to="/profile" className="side-profile" onClick={closeSidebar} title="ดูโปรไฟล์ของฉัน">
           <img src={me.avatar_url || '/img/avatar1.png'} onError={(e) => { e.target.style.visibility = 'hidden'; }} />
@@ -295,7 +299,7 @@ export default function Layout({ title, children }) {
             </button>
             <Link to="/dashboard" className="topbar-brand" aria-label="หน้าหลัก">
               <span className="brand-mark">T</span>
-              <span className="tb-text"><b>TRISAK</b><small>Visit Management System</small></span>
+              <span className="tb-text"><b>TRISAK</b><small>Management System</small></span>
             </Link>
             <h1>{pageTitle}</h1>
           </div>

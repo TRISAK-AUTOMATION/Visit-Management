@@ -47,7 +47,7 @@ export default function Profile() {
                 <RecentRequests rows={data.recent} />
               </div>
               <div className="pd-col">
-                <QuickActions canVisit={canVisit} />
+                <QuickActions canVisit={canVisit} canSettings={me.role === 'Admin'} />
                 <KPIOverview kpi={data.kpi} onOpen={() => setModal('kpi')} />
                 <SignatureCard />
               </div>

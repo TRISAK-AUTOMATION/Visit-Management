@@ -91,6 +91,9 @@ router.post('/pending', requireAuth, (req, res) => {
   if (!canCreatePendingCustomer(userId, role)) {
     return res.status(403).json({ error: 'คุณไม่มีสิทธิ์เพิ่มลูกค้าใหม่' });
   }
+  // รับเฉพาะข้อความ/ตัวเลข — กันส่ง object/array มาแล้วถูกบันทึกเป็น "[object Object]"
+  const bad = ['name', 'contact_person', 'phone', 'tax_id'].find(k => req.body[k] != null && !['string', 'number'].includes(typeof req.body[k]));
+  if (bad) return res.status(400).json({ error: 'รูปแบบข้อมูลไม่ถูกต้อง' });
   const name = (req.body.name || '').toString().trim();
   if (!name) return res.status(400).json({ error: 'กรุณากรอกชื่อลูกค้า/บริษัท' });
   if (name.length > 200) return res.status(400).json({ error: 'ชื่อลูกค้า/บริษัทยาวเกินไป' });
@@ -185,6 +188,7 @@ router.delete('/:id', requireAuth, requireRole('Admin'), (req, res) => {
 // การ Parse ไฟล์ (.xlsx/.csv) ทำที่ฝั่งหน้าเว็บ (browser) แล้วส่งเป็น JSON array มาที่นี่
 // พฤติกรรม: "แทนที่ทั้งหมด" ของบริษัทนั้น - ลูกค้าเดิมของบริษัทนี้ที่ "ไม่มี" ในไฟล์ใหม่ จะถูกลบออก
 //   ยกเว้นรายที่มีคำขอ Visit เก่าอ้างอิงอยู่ จะ "เก็บถาวร" (is_archived=1) แทนการลบจริง เพื่อไม่ให้ข้อมูลคำขอเก่าพัง
+// - ช่องที่ว่างในไฟล์ (เช่น เลขภาษีที่ Excel ทำเสียจนหน้าเว็บตัดทิ้ง / ไฟล์ไม่มีคอลัมน์เบอร์โทร) จะไม่ทับค่าเดิมในระบบ
 router.post('/import', requireAuth, requireRole('Admin'), (req, res) => {
   const { company, records } = req.body;
 
@@ -196,15 +200,16 @@ router.post('/import', requireAuth, requireRole('Admin'), (req, res) => {
   }
 
   const upsert = db.prepare(`
-    INSERT INTO customers (code, name, contact_person, phone, email, address, tax_id, company, is_archived)
-    VALUES (@code, @name, @contact_person, @phone, @email, @address, @tax_id, @company, 0)
+    INSERT INTO customers (code, name, contact_person, phone, email, sso, address, tax_id, company, is_archived)
+    VALUES (@code, @name, @contact_person, @phone, @email, @sso, @address, @tax_id, @company, 0)
     ON CONFLICT(code, company) DO UPDATE SET
       name = excluded.name,
-      contact_person = excluded.contact_person,
-      phone = excluded.phone,
-      email = excluded.email,
-      address = excluded.address,
-      tax_id = excluded.tax_id,
+      contact_person = COALESCE(NULLIF(excluded.contact_person, ''), customers.contact_person),
+      phone = COALESCE(NULLIF(excluded.phone, ''), customers.phone),
+      email = COALESCE(NULLIF(excluded.email, ''), customers.email),
+      sso = COALESCE(NULLIF(excluded.sso, ''), customers.sso),
+      address = COALESCE(NULLIF(excluded.address, ''), customers.address),
+      tax_id = COALESCE(NULLIF(excluded.tax_id, ''), customers.tax_id),
       is_archived = 0,
       archived_at = NULL
   `);
@@ -212,6 +217,9 @@ router.post('/import', requireAuth, requireRole('Admin'), (req, res) => {
   const deleteStmt = db.prepare('DELETE FROM customers WHERE id = ?');
   const getByCompany = db.prepare('SELECT id, code FROM customers WHERE company = ? AND is_pending = 0');
   const findByCodeAndCompany = db.prepare('SELECT id FROM customers WHERE code = ? AND company = ?');
+  // ลูกค้าเก่าที่ยังไม่ระบุบริษัท + รหัสตรงกับไฟล์ -> ผูกเข้าบริษัทที่นำเข้าแทนการสร้างรายการซ้ำ
+  const findUnassigned = db.prepare("SELECT id FROM customers WHERE code = ? AND (company IS NULL OR company = '') AND is_pending = 0 LIMIT 1");
+  const assignCompany = db.prepare('UPDATE customers SET company = ? WHERE id = ?');
 
   let inserted = 0, updated = 0, skipped = 0, archived = 0, deleted = 0;
 
@@ -224,12 +232,17 @@ router.post('/import', requireAuth, requireRole('Admin'), (req, res) => {
       if (seenCodes.has(code)) { skipped++; continue; }
       seenCodes.add(code);
 
-      const existing = findByCodeAndCompany.get(code, company);
+      let existing = findByCodeAndCompany.get(code, company);
+      if (!existing) {
+        const loose = findUnassigned.get(code);
+        if (loose) { assignCompany.run(company, loose.id); existing = loose; }
+      }
       upsert.run({
         code, name, company,
         contact_person: (r.contact_person || '').toString().trim(),
         phone: (r.phone || '').toString().trim(),
         email: (r.email || '').toString().trim(),
+        sso: (r.sso || '').toString().trim(),
         address: (r.address || '').toString().trim(),
         tax_id: (r.tax_id || '').toString().trim()
       });

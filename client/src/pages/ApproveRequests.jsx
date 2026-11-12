@@ -9,7 +9,9 @@ import { api, fmtDate, fmtDateTime } from '../lib/api';
 import { useToast } from '../lib/ToastContext';
 import { useAuth } from '../lib/AuthContext';
 import { useSignatureGate } from '../components/SignatureGate';
-import { WaitBanner, WaitChip } from '../components/WaitTurn';
+import { WaitBanner, WaitChip, usePendingSplit } from '../components/WaitTurn';
+import { useNoteDialog } from '../components/NoteDialog';
+import { confirmDialog } from '../lib/ConfirmContext';
 
 const TABS = [
   { f: 'pending', label: 'รออนุมัติ' },
@@ -21,6 +23,7 @@ export default function ApproveRequests() {
   const { pc } = usePageContent();
   const toast = useToast();
   const { ensureSignature, gate } = useSignatureGate(); // ยังไม่มีลายเซ็น -> ถามให้ตั้งก่อน (ข้ามได้)
+  const { askNote, noteDialog } = useNoteDialog(); // ช่องความคิดเห็น/เหตุผลแบบหน้าต่างกลางจอ (แทน prompt ของเบราว์เซอร์)
   const { refreshBadges } = useAuth();
   const location = useLocation();
   const firstNav = useRef(true);
@@ -37,6 +40,8 @@ export default function ApproveRequests() {
   };
 
   useEffect(() => { load(filter); }, [filter]);
+  // มีแจ้งเตือนใหม่แบบทันที (เช่น ใบใหม่เข้ามา / ถึงคิวคุณแล้ว) -> โหลดรายการใหม่โดยไม่ต้องกดรีเฟรช
+  useEffect(() => { const h = () => load(filter); window.addEventListener('trisak:realtime', h); return () => window.removeEventListener('trisak:realtime', h); }, [filter]);
 
   // ทุกครั้งที่ถูกนำทางเข้ามา (รวมกดแจ้งเตือนขณะเปิดหน้านี้อยู่): สลับแท็บตาม ?status= และเปิดคำขอตาม ?id= (ลิงก์จากอีเมล)
   useEffect(() => {
@@ -52,11 +57,11 @@ export default function ApproveRequests() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key]);
 
+const subtitleOf = (id) => { const r = rows.find(x => x.id === id) || (modalData && modalData.request && modalData.request.id === id ? modalData.request : null); return r ? [r.code, r.requester_name].filter(Boolean).join(' · ') : ''; };
   const decide = async (id, action) => {
     if (action === 'approve' && !(await ensureSignature('approve'))) return false;
-    const input = prompt(action === 'approve' ? 'ความคิดเห็น (ถ้ามี) ก่อนอนุมัติ:' : 'เหตุผลที่ไม่อนุมัติ:', '');
-    if (input === null) return false; // กด Cancel = ยกเลิกการตัดสินใจ ไม่ส่งอะไรไป
-    const note = input;
+    const note = await askNote(action, { subtitle: subtitleOf(id) });
+    if (note === null) return false; // กดยกเลิก/ปิด = ยกเลิกการตัดสินใจ ไม่ส่งอะไรไป
     try {
       await api.post(`/api/visit-requests/${id}/${action}`, { note });
       toast(action === 'approve' ? 'อนุมัติคำขอสำเร็จ' : 'บันทึกการไม่อนุมัติแล้ว', 'success');
@@ -65,9 +70,8 @@ export default function ApproveRequests() {
   };
 
   const requestRevision = async (id) => {
-    const note = prompt('ระบุสิ่งที่ต้องการให้ผู้ขอแก้ไข:', '');
-    if (note === null) return;
-    if (!note.trim()) { toast('กรุณาระบุเหตุผล', 'error'); return; }
+    const note = await askNote('revision', { subtitle: subtitleOf(id) });
+    if (note === null) return false;
     try {
       await api.post(`/api/visit-requests/${id}/request-revision`, { note });
       toast('ส่งคำขอกลับให้แก้ไขแล้ว', 'success');
@@ -84,7 +88,7 @@ export default function ApproveRequests() {
 
   // Admin: ให้คำขอที่ค้างอยู่ใช้รายชื่อผู้อนุมัติล่าสุดตาม Template (เช่น เพิ่มผู้อนุมัติใหม่หลังส่งคำขอไปแล้ว)
   const resync = async (id) => {
-    if (!window.confirm('รีเซ็ตสายอนุมัติของคำขอนี้ให้ใช้รายชื่อผู้อนุมัติล่าสุดตาม Template?\n(ทำได้เฉพาะใบที่ยังไม่มีใครตัดสินใจ และจะแจ้งเตือนผู้อนุมัติชุดใหม่)')) return;
+    if (!(await confirmDialog('รีเซ็ตสายอนุมัติของคำขอนี้ให้ใช้รายชื่อผู้อนุมัติล่าสุดตาม Template?\n(ทำได้เฉพาะใบที่ยังไม่มีใครตัดสินใจ และจะแจ้งเตือนผู้อนุมัติชุดใหม่)', { tone: 'warning', confirm: 'รีเซ็ตสายอนุมัติ' }))) return;
     try {
       const r = await api.post(`/api/visit-requests/${id}/resync-workflow`);
       toast(`รีเซ็ตสายอนุมัติแล้ว — รอ ${(r.waiting_for || []).join(', ') || 'ผู้อนุมัติ'}`, 'success');
@@ -92,14 +96,17 @@ export default function ApproveRequests() {
     } catch (err) { toast(err.message, 'error'); }
   };
 
+  const { shown, splitBar, emptyText } = usePendingSplit(rows, filter === 'pending'); // แยก 'รอฉันอนุมัติ' / 'รอผู้อื่นก่อน'
   return (
     <Layout title={pc('approve_requests.title', 'Approve Requests')}>
       {gate}
+      {noteDialog}
       <div className="tabs">
         {TABS.map(t => (
           <div key={t.f} className={`tab ${filter === t.f ? 'active' : ''}`} onClick={() => setFilter(t.f)}>{t.label}</div>
         ))}
       </div>
+      {splitBar}
       <div className="card">
         <div className="card-body" style={{ padding: 0 }}>
           <table>
@@ -107,7 +114,7 @@ export default function ApproveRequests() {
               <tr><th>เลขที่เอกสาร</th><th>วันที่</th><th>ผู้ขอ</th><th>ลูกค้า / บริษัท</th><th>เวลา</th><th>วัตถุประสงค์</th><th>จัดการ</th></tr>
             </thead>
             <tbody>
-              {rows.length ? rows.map(v => (
+              {shown.length ? shown.map(v => (
                 <tr key={v.id} style={v.is_update ? { background: '#fff8ea', boxShadow: 'inset 4px 0 0 #f5a524' } : undefined}>
                   <td className="nowrap"><b>{v.code}</b></td>
                   <td>
@@ -129,7 +136,7 @@ export default function ApproveRequests() {
                   <td>{v.time_from} - {v.time_to}</td>
                   <td>{v.purpose}</td>
                   <td>
-                    <button className="btn btn-outline btn-sm" onClick={() => viewRequest(v.id)}>ดู</button>{' '}
+                    <button className="btn btn-outline btn-sm" onClick={() => viewRequest(v.id)}>ดูรายละเอียด</button>{' '}
                     {v.status === 'pending' && v.can_act && (
                       <>
                         <button className="btn btn-success btn-sm" onClick={() => decide(v.id, 'approve')}>อนุมัติ</button>{' '}
@@ -145,7 +152,7 @@ export default function ApproveRequests() {
                     )}
                   </td>
                 </tr>
-              )) : <tr><td colSpan={7} className="empty">ไม่มีรายการในหมวดนี้</td></tr>}
+              )) : <tr><td colSpan={7} className="empty">{emptyText}</td></tr>}
             </tbody>
           </table>
         </div>

@@ -8,6 +8,7 @@ import { useToast } from '../lib/ToastContext';
 import { useAuth } from '../lib/AuthContext';
 import { companyLabel } from '../lib/companies';
 import OtPaperForm from '../components/OtPaperForm';
+import { confirmDialog } from '../lib/ConfirmContext';
 
 const STATUS_TH = { draft: 'ฉบับร่าง', pending: 'รออนุมัติ', revision: 'รอแก้ไข', approved: 'อนุมัติแล้ว', rejected: 'ไม่อนุมัติ', cancelled: 'ยกเลิกแล้ว' };
 const TABS = [{ f: 'all', label: 'ทั้งหมด' }, { f: 'draft', label: 'ฉบับร่าง' }, { f: 'pending', label: 'รออนุมัติ' }, { f: 'revision', label: 'รอแก้ไข' }, { f: 'approved', label: 'อนุมัติแล้ว' }, { f: 'rejected', label: 'ไม่อนุมัติ' }];
@@ -81,7 +82,7 @@ export default function MyOT() {
   };
 
   const cancelReq = async (id, isDraft) => {
-    if (!confirm(isDraft ? 'ยืนยันลบฉบับร่างนี้หรือไม่?' : 'ยืนยันยกเลิกคำขอนี้หรือไม่?')) return;
+    if (!(await confirmDialog(isDraft ? 'ยืนยันลบฉบับร่างนี้หรือไม่?' : 'ยืนยันยกเลิกคำขอนี้หรือไม่?', isDraft ? { tone: 'danger', confirm: 'ลบฉบับร่าง' } : { tone: 'warning', confirm: 'ยกเลิกคำขอ' }))) return;
     try { await api.post(`/api/ot-requests/${id}/cancel`); toast(isDraft ? 'ลบฉบับร่างสำเร็จ' : 'ยกเลิกคำขอสำเร็จ', 'success'); load(); }
     catch (err) { toast(err.message, 'error'); }
   };
@@ -154,7 +155,7 @@ export default function MyOT() {
                 <div><b>ลูกค้า:</b> {detail.request.customer_name ? `${detail.request.customer_code || ''} - ${detail.request.customer_name}` : '-'}</div>
                 <div><b>Project No.:</b> {detail.request.project_no || '-'}</div>
                 <div><b>Job No.:</b> {detail.request.job_no || '-'}</div>
-                <div className="full"><b>เหตุผล:</b> {detail.request.reason || '-'}</div>
+                <div className="full"><b>เหตุผล / หมายเหตุ:</b> {detail.request.reason || '-'}</div>
                 {detail.request.notes && <div className="full"><b>หมายเหตุ:</b> {detail.request.notes}</div>}
               </div>
               <p><b>สถานะ:</b> <span className={`badge ${detail.request.status}`}>{STATUS_TH[detail.request.status]}</span></p>

@@ -6,8 +6,9 @@ import { usePageContent } from '../lib/PageContentContext';
 import { api, fmtDateTime } from '../lib/api';
 import { useToast } from '../lib/ToastContext';
 import { useAuth } from '../lib/AuthContext';
+import { confirmDialog } from '../lib/ConfirmContext';
 
-const ICONS = { new_request: '\uD83D\uDCDD', approved: '\u2705', rejected: '\u274C', reminder: '\uD83D\uDD14', leave_new_request: '\uD83C\uDFD6', leave_approved: '\u2705', leave_rejected: '\u274C', ot_new_request: '\u23F0', ot_approved: '\u2705', ot_rejected: '\u274C', upcoming_request: '\u23F3', leave_upcoming_request: '\u23F3', ot_upcoming_request: '\u23F3' };
+const ICONS = { new_request: '\uD83D\uDCDD', approved: '\u2705', rejected: '\u274C', reminder: '\uD83D\uDD14', leave_new_request: '\uD83C\uDFD6', leave_approved: '\u2705', leave_rejected: '\u274C', ot_new_request: '\u23F0', ot_approved: '\u2705', ot_rejected: '\u274C', upcoming_request: '\u23F3', leave_upcoming_request: '\u23F3', ot_upcoming_request: '\u23F3', leave_cancelled: '\uD83D\uDEAB', revision: '\u270F\uFE0F', leave_revision: '\u270F\uFE0F', ot_revision: '\u270F\uFE0F', visit_tomorrow: '\uD83D\uDCC5', visit_unrecorded: '\uD83D\uDCDD', pending_soon: '\u26A0\uFE0F', ot_pending_soon: '\u26A0\uFE0F' };
 
 export default function Notifications() {
   const { pc } = usePageContent();
@@ -51,7 +52,7 @@ export default function Notifications() {
 
   const clear = async (scope) => {
     const label = scope === 'all' ? 'ทั้งหมด' : 'ที่อ่านแล้ว';
-    if (!window.confirm(`ลบการแจ้งเตือน${label}? การลบนี้ย้อนกลับไม่ได้`)) return;
+    if (!(await confirmDialog(`ลบการแจ้งเตือน${label}? การลบนี้ย้อนกลับไม่ได้`, { tone: 'danger', confirm: 'ลบการแจ้งเตือน' }))) return;
     try {
       const { deleted } = await api.del(`/api/notifications/clear?scope=${scope}`);
       toast(`ลบการแจ้งเตือนแล้ว ${deleted} รายการ`, 'success');
@@ -68,6 +69,7 @@ export default function Notifications() {
           <div className="tab active">ทั้งหมด</div>
         </div>
         <div className="flex gap-12" style={{ flexWrap: 'wrap' }}>
+          <button className="btn btn-outline btn-sm" onClick={() => window.dispatchEvent(new Event('trisak:announcements'))}>📢 ประกาศ</button>
           <button className="btn btn-outline btn-sm" onClick={markAll}>ทำเครื่องหมายว่าอ่านแล้วทั้งหมด</button>
           <button className="btn btn-outline btn-sm" onClick={() => clear('read')} disabled={!items.some(n => n.is_read)}>ลบที่อ่านแล้ว</button>
           <button className="btn btn-danger btn-sm" onClick={() => clear('all')} disabled={!items.length}>ลบทั้งหมด</button>

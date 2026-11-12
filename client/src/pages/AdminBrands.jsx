@@ -4,6 +4,7 @@ import Layout from '../components/Layout';
 import PageHero from '../components/PageHero';
 import { api } from '../lib/api';
 import { useToast } from '../lib/ToastContext';
+import { confirmDialog } from '../lib/ConfirmContext';
 
 export default function AdminBrands() {
   const toast = useToast();
@@ -29,8 +30,8 @@ export default function AdminBrands() {
   };
   const rename = () => run(async () => { await api.put(`/api/brands/${editing.id}`, { name: editing.name }); setEditing(null); }, 'บันทึกชื่อแล้ว');
   const toggle = (b) => run(() => api.put(`/api/brands/${b.id}`, { is_active: !b.is_active }));
-  const remove = (b) => {
-    if (!confirm(`ลบยี่ห้อ "${b.name}" ?\n\nคำขอ Visit เก่าที่เลือกยี่ห้อนี้ไว้จะยังแสดงชื่อเดิมตามปกติ`)) return;
+  const remove = async (b) => {
+    if (!(await confirmDialog(`ลบยี่ห้อ "${b.name}" ?\n\nคำขอ Visit เก่าที่เลือกยี่ห้อนี้ไว้จะยังแสดงชื่อเดิมตามปกติ`, { tone: 'danger', confirm: 'ลบยี่ห้อ' }))) return;
     run(() => api.del(`/api/brands/${b.id}`), 'ลบยี่ห้อแล้ว');
   };
   const move = (b, dir) => {

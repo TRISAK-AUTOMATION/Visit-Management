@@ -10,6 +10,7 @@ import '../components/report/report-ui.css';
 import { api, fmtDate, statusLabel } from '../lib/api';
 import { useToast } from '../lib/ToastContext';
 import { useAuth } from '../lib/AuthContext';
+import { confirmDialog } from '../lib/ConfirmContext';
 
 const TABS = [
   { f: 'all', label: 'ทั้งหมด' },
@@ -89,7 +90,7 @@ export default function MyRequests() {
   const rows = filter === 'all' ? all : filter === 'approved_all' ? all.filter(r => r.status === 'approved') : all.filter(r => stageOf(r) === filter);
 
   const cancelRequest = async (id, isDraft) => {
-    if (!confirm(isDraft ? 'ยืนยันลบฉบับร่างนี้หรือไม่?' : 'ยืนยันยกเลิกคำขอนี้หรือไม่?')) return;
+    if (!(await confirmDialog(isDraft ? 'ยืนยันลบฉบับร่างนี้หรือไม่?' : 'ยืนยันยกเลิกคำขอนี้หรือไม่?', isDraft ? { tone: 'danger', confirm: 'ลบฉบับร่าง' } : { tone: 'warning', confirm: 'ยกเลิกคำขอ' }))) return;
     try {
       await api.post(`/api/visit-requests/${id}/cancel`);
       toast(isDraft ? 'ลบฉบับร่างสำเร็จ' : 'ยกเลิกคำขอสำเร็จ', 'success');

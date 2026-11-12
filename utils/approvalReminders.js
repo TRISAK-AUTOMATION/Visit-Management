@@ -54,7 +54,11 @@ function runApprovalReminders(db) {
 
 // ตรวจทุกชั่วโมง (เริ่มหลังเปิดระบบ 5 นาที)
 function startReminderSchedule(db) {
-  const run = () => { try { const n = runApprovalReminders(db); if (n) console.log(`[reminder] ส่งเตือนผู้อนุมัติ ${n} รายการ`); } catch (e) { console.error('[reminder] ไม่สำเร็จ:', e.message); } };
+  const run = () => {
+    try { const n = runApprovalReminders(db); if (n) console.log(`[reminder] ส่งเตือนผู้อนุมัติ ${n} รายการ`); } catch (e) { console.error('[reminder] ไม่สำเร็จ:', e.message); }
+    // เตือนตามวันที่ของงาน: พรุ่งนี้มี Visit / ใบใกล้ถึงวันแต่ยังไม่อนุมัติ / เลยวันแล้วยังไม่บันทึกผล
+    try { const n = require('./scheduleReminders').runScheduleReminders(db); if (n) console.log(`[reminder] ส่งเตือนตามวันที่ ${n} รายการ`); } catch (e) { console.error('[reminder:schedule] ไม่สำเร็จ:', e.message); }
+  };
   setTimeout(() => { run(); setInterval(run, 60 * 60 * 1000); }, 5 * 60 * 1000);
 }
 

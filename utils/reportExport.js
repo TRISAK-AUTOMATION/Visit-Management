@@ -31,7 +31,7 @@ function cellText(col, v) {
 // ---------------- Excel ----------------
 async function buildXlsx({ title, columns, rows, meta, totals }) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'TRISAK Visit Management';
+  wb.creator = 'TRISAK Management';
   wb.created = new Date();
 
   const ws = wb.addWorksheet(title.slice(0, 31), { views: [{ state: 'frozen', ySplit: 1 }] });
@@ -100,7 +100,7 @@ function buildPdf({ title, columns, rows, meta, totals }) {
     const doc = new PDFDocument({
       size: 'A4', layout: landscape ? 'landscape' : 'portrait', bufferPages: true,
       margins: { top: 28, left: 28, right: 28, bottom: 36 },
-      info: { Title: title, Author: 'TRISAK Visit Management' }
+      info: { Title: title, Author: 'TRISAK Management' }
     });
     const chunks = [];
     doc.on('data', (c) => chunks.push(c));
@@ -121,7 +121,7 @@ function buildPdf({ title, columns, rows, meta, totals }) {
     // ส่วนหัวรายงาน
     doc.rect(0, 0, pageW, 46).fill('#' + NAVY);
     doc.fillColor('#ffffff').font('bold').fontSize(15).text(title, M, 10, { width: tableW - 150, lineBreak: false });
-    doc.font('regular').fontSize(8.5).fillColor('#c9d6ff').text('TRISAK Visit Management', M, 29, { width: tableW, lineBreak: false });
+    doc.font('regular').fontSize(8.5).fillColor('#c9d6ff').text('TRISAK Management', M, 29, { width: tableW, lineBreak: false });
     doc.font('regular').fontSize(8.5).fillColor('#ffffff').text(`สร้างเมื่อ ${nowBangkok()}`, M, 16, { width: tableW, align: 'right', lineBreak: false });
     let y = 56;
     doc.fillColor('#333333').font('regular').fontSize(8.5);

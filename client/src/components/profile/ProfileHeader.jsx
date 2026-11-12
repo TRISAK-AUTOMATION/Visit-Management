@@ -15,6 +15,7 @@ export default function ProfileHeader({ user, kpi, onEdit, onPassword, onOpenKpi
         : <div className="pd-avatar pd-avatar-ph" aria-hidden="true">{initials(user.full_name)}</div>}
       <div className="pd-who">
         <h2>{user.full_name}</h2>
+        {user.full_name_en && <div className="pd-sub" lang="en" style={{ marginTop: -2 }}>{user.full_name_en}</div>}
         <div className="pd-sub">{user.position || '-'} · {depts || 'ไม่ระบุแผนก'} · {ROLE_TH[user.role]}</div>
         <div className="pd-meta">
           <span className={`pd-status ${active ? 'on' : 'off'}`}>{active ? '● ใช้งานอยู่' : '● ปิดใช้งาน'}</span>

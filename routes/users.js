@@ -16,6 +16,9 @@ const MIN_PASSWORD_LENGTH = 6;
 // อีเมลว่างได้ (ไม่รับแจ้งเตือนทางอีเมล) แต่ถ้ากรอกต้องเป็นรูปแบบที่ส่งได้จริง (กันกรอกแค่ "@trisak.co.th")
 const emailError = (email) => (email && String(email).trim() && !isValidEmail(email) ? 'อีเมลไม่ถูกต้อง กรุณากรอกให้ครบ เช่น name@trisak.co.th' : null);
 
+// ชื่อภาษาอังกฤษ: ไม่ได้ส่งมา (เช่น client เก่า) = null -> คงค่าเดิมไว้ (COALESCE) / ส่งมา = ตัดช่องว่างหัวท้าย
+const enName = (v) => (v === undefined || v === null ? null : String(v).trim().slice(0, 200));
+
 function sanitize(u) {
   const { password_hash, ...rest } = u;
   return rest;
@@ -23,12 +26,12 @@ function sanitize(u) {
 
 // โปรไฟล์ของตัวเอง
 router.put('/me', requireAuth, (req, res) => {
-  const { full_name, email, phone, position, department, email_notify, avatar_url } = req.body;
+  const { full_name, full_name_en, email, phone, position, department, email_notify, avatar_url } = req.body;
   if (typeof full_name !== 'string' || !full_name.trim()) {
     return res.status(400).json({ error: 'กรุณากรอกชื่อ-นามสกุล' });
   }
   const textOk = (v) => v === undefined || v === null || (typeof v === 'string' && v.length <= 200);
-  if (![email, phone, position].every(textOk)) {
+  if (![email, phone, position, full_name_en].every(textOk)) {
     return res.status(400).json({ error: 'ข้อมูลโปรไฟล์ไม่ถูกต้องหรือยาวเกินไป' });
   }
   if (emailError(email)) return res.status(400).json({ error: emailError(email) });
@@ -43,9 +46,9 @@ router.put('/me', requireAuth, (req, res) => {
   }
   const newDept = req.session.role === 'Admin' ? department : (cur ? cur.department : '');
   db.prepare(`
-    UPDATE users SET full_name = ?, email = ?, phone = ?, position = ?, department = ?, email_notify = ?, avatar_url = ?
+    UPDATE users SET full_name = ?, full_name_en = COALESCE(?, full_name_en), email = ?, phone = ?, position = ?, department = ?, email_notify = ?, avatar_url = ?
     WHERE id = ?
-  `).run(full_name.trim(), String(email || '').trim(), phone || '', position || '', newDept, email_notify ? 1 : 0, avatar_url || null, req.session.userId);
+  `).run(full_name.trim(), enName(full_name_en), String(email || '').trim(), phone || '', position || '', newDept, email_notify ? 1 : 0, avatar_url || null, req.session.userId);
   res.json({ ok: true });
 });
 
@@ -111,7 +114,7 @@ router.get('/', requireAuth, requireRole('Admin'), (req, res) => {
 });
 
 router.post('/', requireAuth, requireRole('Admin'), (req, res) => {
-  const { username, password, full_name, email, phone, position, departments, role } = req.body;
+  const { username, password, full_name, full_name_en, email, phone, position, departments, role } = req.body;
   if (!username || !password || !full_name) {
     return res.status(400).json({ error: 'กรุณากรอกข้อมูลให้ครบถ้วน' });
   }
@@ -131,16 +134,16 @@ router.post('/', requireAuth, requireRole('Admin'), (req, res) => {
   if (dup) return res.status(400).json({ error: 'ชื่อผู้ใช้นี้มีอยู่แล้ว' });
 
   const info = db.prepare(`
-    INSERT INTO users (username, password_hash, full_name, email, phone, position, department, role)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(username, bcrypt.hashSync(password, 10), full_name, String(email || '').trim(), phone || '', position || '', deptList[0] || '', role || 'Employee');
+    INSERT INTO users (username, password_hash, full_name, full_name_en, email, phone, position, department, role)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(username, bcrypt.hashSync(password, 10), full_name, enName(full_name_en) || '',String(email || '').trim(), phone || '', position || '', deptList[0] || '', role || 'Employee');
   setDepartmentsForUser(info.lastInsertRowid, deptList);
   logAction(req.session.userId, 'create_user', `สร้างผู้ใช้ใหม่ ${username} (${full_name})`);
   res.status(201).json({ id: info.lastInsertRowid });
 });
 
 router.put('/:id', requireAuth, requireRole('Admin'), (req, res) => {
-  const { full_name, email, phone, position, departments, role } = req.body;
+  const { full_name, full_name_en, email, phone, position, departments, role } = req.body;
   const exists = db.prepare('SELECT id, role, is_active FROM users WHERE id = ?').get(req.params.id);
   if (!exists) return res.status(404).json({ error: 'ไม่พบผู้ใช้' });
   if (!VALID_ROLES.includes(role)) {
@@ -149,7 +152,7 @@ router.put('/:id', requireAuth, requireRole('Admin'), (req, res) => {
   if (typeof full_name !== 'string' || !full_name.trim()) {
     return res.status(400).json({ error: 'กรุณากรอกชื่อ-นามสกุล' });
   }
-  if (![email, phone, position].every((v) => v === undefined || v === null || (typeof v === 'string' && v.length <= 200))) {
+  if (![email, phone, position, full_name_en].every((v) => v === undefined || v === null || (typeof v === 'string' && v.length <= 200))) {
     return res.status(400).json({ error: 'ข้อมูลผู้ใช้ไม่ถูกต้องหรือยาวเกินไป' });
   }
   if (emailError(email)) return res.status(400).json({ error: emailError(email) });
@@ -166,9 +169,9 @@ router.put('/:id', requireAuth, requireRole('Admin'), (req, res) => {
     return res.status(400).json({ error: `แผนก "${invalidDept}" ไม่ถูกต้อง กรุณาเลือกจากรายการ` });
   }
   db.prepare(`
-    UPDATE users SET full_name = ?, email = ?, phone = ?, position = ?, role = ?
+    UPDATE users SET full_name = ?, full_name_en = COALESCE(?, full_name_en), email = ?, phone = ?, position = ?, role = ?
     WHERE id = ?
-  `).run(full_name, String(email || '').trim(), phone || '', position || '', role, req.params.id);
+  `).run(full_name, enName(full_name_en), String(email || '').trim(), phone || '', position || '', role, req.params.id);
   setDepartmentsForUser(req.params.id, deptList);
   logAction(req.session.userId, 'update_user', `แก้ไขข้อมูลผู้ใช้ #${req.params.id} (${full_name})`);
   res.json({ ok: true });

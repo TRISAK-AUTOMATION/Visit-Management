@@ -8,7 +8,10 @@ import { useToast } from '../lib/ToastContext';
 import { useAuth } from '../lib/AuthContext';
 import LeavePaperForm from '../components/LeavePaperForm';
 import { useSignatureGate } from '../components/SignatureGate';
-import { WaitBanner, WaitChip } from '../components/WaitTurn';
+import { WaitBanner, WaitChip, usePendingSplit } from '../components/WaitTurn';
+import { QuotaLine } from '../components/LeaveQuota';
+import { useNoteDialog } from '../components/NoteDialog';
+import { confirmDialog } from '../lib/ConfirmContext';
 
 const TABS = [{ f: 'pending', label: 'รออนุมัติ' }, { f: 'approved', label: 'อนุมัติแล้ว' }, { f: 'rejected', label: 'ไม่อนุมัติ' }, { f: 'revision', label: 'ส่งกลับแก้ไข' }];
 
@@ -53,6 +56,7 @@ function durationLabel(r) {
 export default function ApproveLeave() {
   const toast = useToast();
   const { ensureSignature, gate } = useSignatureGate(); // ยังไม่มีลายเซ็น -> ถามให้ตั้งก่อน (ข้ามได้)
+  const { askNote, noteDialog } = useNoteDialog(); // ช่องความคิดเห็น/เหตุผลแบบหน้าต่างกลางจอ (แทน prompt ของเบราว์เซอร์)
   const { me, refreshBadges } = useAuth();
   const [rows, setRows] = useState([]);
   const [tab, setTab] = useState(() => { const s = new URLSearchParams(window.location.search).get('status'); return ['pending','approved','rejected','revision'].includes(s) ? s : 'pending'; });
@@ -68,6 +72,8 @@ export default function ApproveLeave() {
     refreshBadges(); // อัปเดตตัวเลขแจ้งเตือนข้างเมนู/กระดิ่งให้ตรงกับรายการล่าสุด
   };
   useEffect(() => { load(tab); }, [tab]);
+  // มีแจ้งเตือนใหม่แบบทันที (เช่น ใบใหม่เข้ามา / ถึงคิวคุณแล้ว) -> โหลดรายการใหม่โดยไม่ต้องกดรีเฟรช
+  useEffect(() => { const h = () => load(tab); window.addEventListener('trisak:realtime', h); return () => window.removeEventListener('trisak:realtime', h); }, [tab]);
 
   const openDetail = async (id) => {
     try {
@@ -92,7 +98,7 @@ export default function ApproveLeave() {
 
   // Admin: ให้ใบที่ค้างอยู่ใช้รายชื่อผู้อนุมัติล่าสุดตาม Template (เฉพาะใบที่ยังไม่มีใครตัดสินใจ)
   const resync = async (id) => {
-    if (!window.confirm('รีเซ็ตสายอนุมัติของคำขอนี้ให้ใช้รายชื่อผู้อนุมัติล่าสุดตาม Template?\n(ทำได้เฉพาะใบที่ยังไม่มีใครตัดสินใจ และจะแจ้งเตือนผู้อนุมัติชุดใหม่)')) return;
+    if (!(await confirmDialog('รีเซ็ตสายอนุมัติของคำขอนี้ให้ใช้รายชื่อผู้อนุมัติล่าสุดตาม Template?\n(ทำได้เฉพาะใบที่ยังไม่มีใครตัดสินใจ และจะแจ้งเตือนผู้อนุมัติชุดใหม่)', { tone: 'warning', confirm: 'รีเซ็ตสายอนุมัติ' }))) return;
     try {
       const r = await api.post(`/api/leave-requests/${id}/resync-workflow`);
       toast(`รีเซ็ตสายอนุมัติแล้ว — รอ ${(r.waiting_for || []).join(', ') || 'ผู้อนุมัติ'}`, 'success');
@@ -103,7 +109,7 @@ export default function ApproveLeave() {
 
   // Admin ยกเลิกใบลาที่อนุมัติแล้ว (ระบบคืนวันลาให้ผู้ขอ และแจ้งเตือนผู้ขอ)
   const adminCancel = async (id) => {
-    const note = prompt('ยกเลิกใบลาที่อนุมัติแล้ว — ระบบจะคืนวันลาให้ผู้ขอ\nระบุเหตุผล (ถ้ามี):');
+    const note = await askNote('cancel', { subtitle: ['ระบบจะคืนวันลาให้ผู้ขอ และแจ้งเตือนผู้ขอ', subtitleOf(id)].filter(Boolean).join(' · ') });
     if (note === null) return;
     try {
       await api.post(`/api/leave-requests/${id}/cancel`, { note });
@@ -113,13 +119,11 @@ export default function ApproveLeave() {
     } catch (err) { toast(err.message, 'error'); }
   };
 
+const subtitleOf = (id) => { const r = rows.find(x => x.id === id) || (detail && detail.request && detail.request.id === id ? detail.request : null); return r ? [r.code, r.requester_name].filter(Boolean).join(' · ') : ''; };
   const decide = async (id, action) => {
     if (action === 'approve' && !(await ensureSignature('approve'))) return false;
-    const promptText = action === 'approve' ? 'ความคิดเห็น (ถ้ามี) ก่อนอนุมัติ:' : action === 'revision' ? 'ระบุสิ่งที่ต้องแก้ไข:' : 'เหตุผลที่ไม่อนุมัติ:';
-    const input = prompt(promptText, '');
-    if (input === null) return false; // กด Cancel = ยกเลิกการตัดสินใจ ไม่ส่งอะไรไป
-    const note = input;
-    if (action === 'revision' && !note.trim()) { toast('กรุณาระบุสิ่งที่ต้องแก้ไข', 'error'); return; }
+    const note = await askNote(action, { subtitle: subtitleOf(id) }); // ส่งกลับแก้ไข = ต้องระบุเหตุผล (หน้าต่างบังคับให้กรอกเอง)
+    if (note === null) return false; // กดยกเลิก/ปิด = ยกเลิกการตัดสินใจ ไม่ส่งอะไรไป
     try {
       await api.post(`/api/leave-requests/${id}/${action}`, { note });
       toast(action === 'approve' ? 'บันทึกการอนุมัติแล้ว' : action === 'revision' ? 'ส่งกลับให้แก้ไขแล้ว' : 'บันทึกการไม่อนุมัติแล้ว', 'success');
@@ -128,19 +132,22 @@ export default function ApproveLeave() {
     } catch (err) { toast(err.message, 'error'); }
   };
 
+  const { shown, splitBar, emptyText } = usePendingSplit(rows, tab === 'pending'); // แยก 'รอฉันอนุมัติ' / 'รอผู้อื่นก่อน'
   return (
     <Layout title="อนุมัติการลา (Approve Leave)">
       {gate}
+      {noteDialog}
       <PageHero icon="check" tone="green" title="อนุมัติการลา" desc="ตรวจสอบและอนุมัติคำขอลาที่รอคุณพิจารณา" />
       <div className="tabs">
         {TABS.map(t => <div key={t.f} className={`tab ${tab === t.f ? 'active' : ''}`} onClick={() => setTab(t.f)}>{t.label}</div>)}
       </div>
+      {splitBar}
       <div className="card">
         <div className="card-body" style={{ padding: 0 }}>
           <table>
             <thead><tr><th>เลขที่เอกสาร</th><th>วันที่ยื่น</th><th>ผู้ขอ</th><th>ประเภท</th><th>วันที่ลา</th><th>จำนวน</th><th>จัดการ</th></tr></thead>
             <tbody>
-              {rows.length ? rows.map(r => (
+              {shown.length ? shown.map(r => (
                 <tr key={r.id} style={r.status === 'pending' && r.is_update ? { background: '#fff8ea', boxShadow: 'inset 4px 0 0 #f5a524' } : undefined}>
                   <td className="nowrap"><b>{r.code}</b></td>
                   <td>
@@ -154,7 +161,7 @@ export default function ApproveLeave() {
                   <td>{fmtDate(r.date_from)}{r.date_to !== r.date_from ? ` - ${fmtDate(r.date_to)}` : ''}</td>
                   <td>{durationLabel(r)}</td>
                   <td>
-                    <button className="btn btn-outline btn-sm" onClick={() => openDetail(r.id)}>ดู</button>{' '}
+                    <button className="btn btn-outline btn-sm" onClick={() => openDetail(r.id)}>ดูรายละเอียด</button>{' '}
                     {r.status === 'approved' && me.role === 'Admin' && (
                       <button className="btn btn-danger btn-sm" onClick={() => adminCancel(r.id)}>ยกเลิกใบลา</button>
                     )}
@@ -173,7 +180,7 @@ export default function ApproveLeave() {
                     )}
                   </td>
                 </tr>
-              )) : <tr><td colSpan={7} className="empty">ไม่มีรายการในหมวดนี้</td></tr>}
+              )) : <tr><td colSpan={7} className="empty">{emptyText}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -185,6 +192,12 @@ export default function ApproveLeave() {
             <div className="modal-head"><h3>คำขอลา #{detail.request.code}</h3><button className="modal-close" onClick={() => setDetail(null)}>×</button></div>
             <div className="modal-body">
               <p className="muted" style={{ margin: '0 0 10px' }}>ผู้ขอ: {detail.request.requester_name} ({detail.request.requester_department || '-'})</p>
+              {detail.quota && (
+                <div style={{ marginBottom: 12 }}>
+                  <b style={{ fontSize: 13 }}>สิทธิ์{detail.quota.leave_type}ของผู้ขอ</b>
+                  <QuotaLine q={detail.quota} charge={detail.quota.charge} />
+                </div>
+              )}
               <LeavePaperForm r={detail.request} paper={detail.paper} />
               {detail.request.attachment && <p><a href={detail.request.attachment} download>ดาวน์โหลดเอกสารแนบ</a></p>}
               <hr style={{ border: 'none', borderTop: '1px solid var(--border)', margin: '14px 0' }} />

@@ -7,14 +7,16 @@ import PopupModal from '../components/PopupModal';
 import RIcon from '../components/report/ReportIcons';
 import { api } from '../lib/api';
 import { useToast } from '../lib/ToastContext';
+import { confirmDialog } from '../lib/ConfirmContext';
 import '../components/ui-kit.css';
 
 const MODE_OPTIONS = ['ANY', 'ALL'];
+// หน้านี้ใช้โทนน้ำเงิน-ขาวทุกโมดูล (แยกโมดูลด้วยไอคอน/ชื่อแทนสี) — ดู .tpl-bw ใน ui-kit.css
 const MODULE_TABS = [
-  { v: 'leave', label: 'การลา', icon: 'umbrella', tone: 'green' },
-  { v: 'ot', label: 'OT', icon: 'clock', tone: 'orange' },
+  { v: 'leave', label: 'การลา', icon: 'umbrella', tone: 'blue' },
+  { v: 'ot', label: 'OT', icon: 'clock', tone: 'blue' },
   { v: 'visit', label: 'Visit (ออกนอกสถานที่)', short: 'Visit', icon: 'car', tone: 'blue' },
-  { v: 'heads', label: 'หัวหน้าแผนก', icon: 'badge', tone: 'purple' },
+  { v: 'heads', label: 'หัวหน้าแผนก', icon: 'badge', tone: 'blue' },
 ];
 // ช่องลงนามบนเอกสาร PDF ของแต่ละโมดูล (Visit ไม่มี)
 const SLOT_OPTIONS = {
@@ -23,8 +25,8 @@ const SLOT_OPTIONS = {
 };
 const SLOT_LABEL = { head: 'หัวหน้า', checker: 'ผู้ตรวจสอบ', approver: 'ผู้อนุมัติ' };
 
-// ---------- อวาตาร์ตัวอักษร (สีคงที่ตามชื่อ) ----------
-const PAL = [['#2f5bff', '#6c93ff'], ['#17a35c', '#52d38f'], ['#f08a00', '#ffc15e'], ['#6d4cf0', '#a28dff'], ['#e5483e', '#ff8b83'], ['#0891b2', '#38c1de']];
+// ---------- อวาตาร์ตัวอักษร (สีคงที่ตามชื่อ — ไล่เฉดน้ำเงิน) ----------
+const PAL = [['#2f5bff', '#6c93ff'], ['#1c3a8c', '#4a6fd8'], ['#3b6cff', '#8fb0ff'], ['#0b5cad', '#4a90d9'], ['#2a4bbf', '#7891e6'], ['#1e6fd9', '#64a8f6']];
 const initials = (name = '') => {
   const p = name.trim().split(/\s+/);
   if (p.length > 1 && /^[A-Za-z]/.test(p[0])) return (p[0][0] + p[1][0]).toUpperCase();
@@ -161,7 +163,7 @@ function DeptHeads({ users, rows, reload, toast }) {
           {rows.map((d, i) => {
             const count = users.filter(u => u.department === d.department).length;
             return (
-              <div key={d.department} role="button" tabIndex={0} className="ux-tcard tone-purple ux-rise" style={{ '--i': i }}
+              <div key={d.department} role="button" tabIndex={0} className="ux-tcard tone-blue ux-rise" style={{ '--i': i }}
                 onClick={() => open(d)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(d); } }}>
                 <div className="ux-trow">
                   <span className="ux-tico"><RIcon name="building" size={22} /></span>
@@ -183,8 +185,8 @@ function DeptHeads({ users, rows, reload, toast }) {
       )}
 
       {sel && (
-        <PopupModal title={`หัวหน้าแผนก ${sel}`} subtitle="ตั้งได้หลายคน — ใครคนใดคนหนึ่งอนุมัติก็ผ่าน" icon="badge" tone="purple" width={760}
-          onClose={() => setSel(null)} canClose={() => !dirty || confirm('มีการแก้ไขที่ยังไม่ได้บันทึก ต้องการปิดโดยไม่บันทึกหรือไม่?')}
+        <PopupModal title={`หัวหน้าแผนก ${sel}`} subtitle="ตั้งได้หลายคน — ใครคนใดคนหนึ่งอนุมัติก็ผ่าน" icon="badge" tone="blue" width={760}
+          onClose={() => setSel(null)} canClose={async () => !dirty || (await confirmDialog('มีการแก้ไขที่ยังไม่ได้บันทึก ต้องการปิดโดยไม่บันทึกหรือไม่?', { tone: 'warning', confirm: 'ปิดโดยไม่บันทึก' }))}
           footer={<>
             {dirty && <span className="ux-dirty" style={{ marginRight: 'auto' }}>มีการเปลี่ยนแปลงที่ยังไม่บันทึก</span>}
             <button type="button" className="ux-btn primary" onClick={save}><RIcon name="save" size={16} /> บันทึกหัวหน้าแผนก</button>
@@ -284,7 +286,7 @@ export default function AdminApprovalTemplates() {
   };
 
   const removeTemplate = async () => {
-    if (!confirm(`ยืนยันลบ Template "${detail.name}"?\n\nคำขอที่กำลังวิ่งอยู่ด้วย Template นี้จะไม่ถูกกระทบ (workflow ของแต่ละคำขอถูกคัดลอกแยกไว้แล้ว) แต่คำขอใหม่จะไม่ใช้ Template นี้อีกต่อไป`)) return;
+    if (!(await confirmDialog(`ยืนยันลบ Template "${detail.name}"?\n\nคำขอที่กำลังวิ่งอยู่ด้วย Template นี้จะไม่ถูกกระทบ (workflow ของแต่ละคำขอถูกคัดลอกแยกไว้แล้ว) แต่คำขอใหม่จะไม่ใช้ Template นี้อีกต่อไป`, { tone: 'danger', confirm: 'ลบ Template' }))) return;
     try {
       await api.del(`/api/approval-templates/${selectedId}`);
       toast('ลบ Template แล้ว', 'success');
@@ -360,6 +362,7 @@ export default function AdminApprovalTemplates() {
 
   return (
     <Layout title="Template อนุมัติ (Approval Templates)">
+      <div className="tpl-bw">
       <PageHero icon="layers" tone={mod.tone} title="Template อนุมัติ" stats={heroStats}
         desc="กำหนด Workflow การอนุมัติล่วงหน้า — ใครใช้ Template ได้, มีกี่ขั้นตอน, ใครอนุมัติ และให้ชื่อไปลงช่องไหนบนเอกสาร PDF">
         <div className="rx-seg ux-hero-seg" role="tablist" aria-label="เลือกโมดูล">
@@ -436,7 +439,7 @@ export default function AdminApprovalTemplates() {
         <PopupModal
           title={detail.name || 'Template'} icon={mod.icon} tone={mod.tone} onClose={closeTemplate}
           subtitle={`โมดูล ${mod.label} · ผู้ขอ ${requesterIds.length} คน · ${states.length} ขั้นตอน`}
-          canClose={() => !anyDirty || confirm('มีการแก้ไขที่ยังไม่ได้บันทึก ต้องการปิดโดยไม่บันทึกหรือไม่?')}
+          canClose={async () => !anyDirty || (await confirmDialog('มีการแก้ไขที่ยังไม่ได้บันทึก ต้องการปิดโดยไม่บันทึกหรือไม่?', { tone: 'warning', confirm: 'ปิดโดยไม่บันทึก' }))}
           actions={
             <>
               <span className={`ux-status ${detail.is_active ? '' : 'off'}`}><span className={`ux-dot ${detail.is_active ? '' : 'off'}`} />{detail.is_active ? 'ใช้งานอยู่' : 'ปิดใช้งาน'}</span>
@@ -457,7 +460,7 @@ export default function AdminApprovalTemplates() {
                     onKeyDown={e => { if (e.key === 'Enter') saveName(); }} />
                   <button type="button" className={`ux-btn sm ${nameDirty ? 'primary' : 'ghost'}`} onClick={saveName}>บันทึกชื่อ</button>
                 </div>
-                <div style={{ marginTop: 14, padding: '12px 14px', borderRadius: 12, background: detail.is_active ? '#f0fbf5' : '#f6f7fb', border: '1px solid var(--border)', transition: 'background .3s' }}>
+                <div style={{ marginTop: 14, padding: '12px 14px', borderRadius: 12, background: detail.is_active ? '#f3f6ff' : '#f6f7fb', border: '1px solid var(--border)', transition: 'background .3s' }}>
                   <label className="ux-switch">
                     <input type="checkbox" checked={!!detail.is_active} onChange={toggleActive} />
                     <span className="trk" />
@@ -564,6 +567,7 @@ export default function AdminApprovalTemplates() {
           </div>
         </PopupModal>
       )}
+      </div>
     </Layout>
   );
 }

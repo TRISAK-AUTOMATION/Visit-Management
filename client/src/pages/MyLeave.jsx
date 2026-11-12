@@ -7,6 +7,9 @@ import { api, fmtDate, fmtDateTime } from '../lib/api';
 import { useToast } from '../lib/ToastContext';
 import { useAuth } from '../lib/AuthContext';
 import LeavePaperForm from '../components/LeavePaperForm';
+import { useNoteDialog } from '../components/NoteDialog';
+import { useLeaveQuota, QuotaStrip } from '../components/LeaveQuota';
+import { confirmDialog } from '../lib/ConfirmContext';
 
 const STATUS_TH = { draft: 'ฉบับร่าง', pending: 'รออนุมัติ', revision: 'รอแก้ไข', approved: 'อนุมัติแล้ว', rejected: 'ไม่อนุมัติ', cancelled: 'ยกเลิกแล้ว' };
 const TABS = [{ f: 'all', label: 'ทั้งหมด' }, { f: 'draft', label: 'ฉบับร่าง' }, { f: 'pending', label: 'รออนุมัติ' }, { f: 'revision', label: 'รอแก้ไข' }, { f: 'approved', label: 'อนุมัติแล้ว' }, { f: 'rejected', label: 'ไม่อนุมัติ' }];
@@ -54,6 +57,7 @@ function durationLabel(r) {
 export default function MyLeave() {
   const navigate = useNavigate();
   const toast = useToast();
+  const { askNote, noteDialog } = useNoteDialog(); // ช่องเหตุผลแบบหน้าต่างกลางจอ (แทน prompt ของเบราว์เซอร์)
   const [rows, setRows] = useState([]);
   const { me, refreshMyVisit } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -62,8 +66,11 @@ export default function MyLeave() {
   const tab = ['draft', 'pending', 'revision', 'approved', 'rejected'].includes(statusParam) ? statusParam : 'all';
   const setTab = (f) => setSearchParams(f === 'all' ? {} : { status: f });
   const [detail, setDetail] = useState(null);
+  const [quotaKey, setQuotaKey] = useState(0); // เปลี่ยนค่าเพื่อโหลดยอดคงเหลือใหม่หลังส่ง/ยกเลิกคำขอ
+  const quotas = useLeaveQuota('', 0, quotaKey);
 
   const load = async () => {
+    setQuotaKey(k => k + 1);
     try {
       const { requests } = await api.get('/api/leave-requests?scope=mine');
       setRows(requests);
@@ -87,14 +94,14 @@ export default function MyLeave() {
   };
 
   const adminCancel = async (id) => {
-    const note = prompt('ยกเลิกใบลาที่อนุมัติแล้ว — ระบบจะคืนวันลาให้\nระบุเหตุผล (ถ้ามี):');
+    const note = await askNote('cancel', { subtitle: 'ระบบจะคืนวันลาให้ผู้ขอ และแจ้งเตือนผู้ขอ' });
     if (note === null) return;
     try { await api.post(`/api/leave-requests/${id}/cancel`, { note }); toast('ยกเลิกใบลาและคืนวันลาแล้ว', 'success'); load(); }
     catch (err) { toast(err.message, 'error'); }
   };
 
   const cancelReq = async (id, isDraft) => {
-    if (!confirm(isDraft ? 'ยืนยันลบฉบับร่างนี้หรือไม่?' : 'ยืนยันยกเลิกคำขอนี้หรือไม่?')) return;
+    if (!(await confirmDialog(isDraft ? 'ยืนยันลบฉบับร่างนี้หรือไม่?' : 'ยืนยันยกเลิกคำขอนี้หรือไม่?', isDraft ? { tone: 'danger', confirm: 'ลบฉบับร่าง' } : { tone: 'warning', confirm: 'ยกเลิกคำขอ' }))) return;
     try { await api.post(`/api/leave-requests/${id}/cancel`); toast(isDraft ? 'ลบฉบับร่างสำเร็จ' : 'ยกเลิกคำขอสำเร็จ', 'success'); load(); }
     catch (err) { toast(err.message, 'error'); }
   };
@@ -110,7 +117,9 @@ export default function MyLeave() {
 
   return (
     <Layout title="การลาของฉัน (My Leave)">
+      {noteDialog}
       <PageHero icon="umbrella" tone="green" title="การลาของฉัน" desc="ติดตามสถานะคำขอลาและสิทธิ์วันลาคงเหลือ" />
+      <QuotaStrip quotas={quotas} />
       <div className="flex between mb-16">
         <div className="tabs">
           {TABS.map(t => <div key={t.f} className={`tab ${tab === t.f ? 'active' : ''}`} onClick={() => setTab(t.f)}>{t.label}</div>)}

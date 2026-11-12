@@ -1,5 +1,5 @@
 // VisitDetailView.jsx - แสดงฟอร์ม Visit Request แบบอ่านอย่างเดียว (ใช้ใน popup ของ Visit Report)
-import React, { useRef, useState } from 'react';
+import React, { createContext, useContext, useRef, useState } from 'react';
 import { fmtDate, fmtDateTime } from '../../lib/api';
 import { WorkflowTimeline } from '../RequestModal';
 
@@ -31,12 +31,18 @@ const cfValue = (f) => {
   return v;
 };
 
-const F = ({ label, value, wide }) => (
-  <div className={`vd-f${wide ? ' wide' : ''}`}><label>{label}</label><div>{React.isValidElement(value) ? value : txt(value)}</div></div>
-);
+// ช่องที่ไม่มีข้อมูลจะถูกซ่อน (อ่านง่ายขึ้น) — ติ๊ก "แสดงช่องที่ว่าง" ที่แถบสรุปด้านบนเพื่อดูครบทุกช่องแบบฟอร์ม
+const ShowEmpty = createContext(false);
+const isEmpty = (v) => !React.isValidElement(v) && txt(v).trim() === '';
+const F = ({ label, value, wide, always }) => {
+  const showEmpty = useContext(ShowEmpty);
+  if (!always && !showEmpty && isEmpty(value)) return null;
+  return <div className={`vd-f${wide ? ' wide' : ''}`}><label>{label}</label><div>{React.isValidElement(value) ? value : (isEmpty(value) ? '-' : txt(value))}</div></div>;
+};
 const Chips = ({ items, other }) => {
   const base = arr(items).map((x) => (x === 'Other' && other ? `Other: ${other}` : x));
   const list = other && !arr(items).includes('Other') ? [...base, `Other: ${other}`] : base;
+  if (!list.length) return <div className="vd-none">ไม่ได้ระบุ</div>;
   return <div className="vd-chips">{list.map((x, i) => <span className="vd-chip" key={i}>{x}</span>)}</div>;
 };
 const Sub = ({ title, children }) => <div className="vd-sub"><h5>{title}</h5>{children}</div>;
@@ -70,7 +76,13 @@ export default function VisitDetailView({ data }) {
   const approverName = fieldVal('Approver'), approvedAt = fieldVal('Approved At');
   const showSw = !!(approvalNote || completionNote || approverName || (data.workflow && data.workflow.states && data.workflow.states.length));
   const navSecs = SECS.filter(s => s.id !== 'sw' || showSw);
+  const [showEmpty, setShowEmpty] = useState(false);
+  // แถบสรุปบนสุด: ใครต้องอนุมัติตอนนี้ (ขั้นที่เท่าไหร่) — ไม่ต้องเลื่อนลงไปดูที่ส่วนการอนุมัติ
+  const wf = data.workflow;
+  const curState = data.status === 'pending' && wf && wf.states ? wf.states[wf.currentStateIndex] : null;
+  const waitingNames = curState ? curState.approvers.filter(a => !a.decision).map(a => a.full_name).join(', ') : '';
   return (
+    <ShowEmpty.Provider value={showEmpty}>
     <div className="vd-wrap">
       <nav className="vd-nav">
         {navSecs.map(s => (
@@ -78,17 +90,28 @@ export default function VisitDetailView({ data }) {
         ))}
       </nav>
       <div className="vd-body" ref={bodyRef} onScroll={onScroll}>
+        <div className="vd-summary">
+          <div className="vd-sum-main">
+            <span className={`rx-badge s-${data.status}`}>{data.status_label}</span>
+            <span><b>{i.customer_name || i.company || '-'}</b></span>
+            <span className="muted">{D(i.visit_date) || '-'}{i.time_from ? ` · ${i.time_from}${i.time_to ? ` - ${i.time_to}` : ''}` : ''}</span>
+          </div>
+          {curState && (
+            <div className="vd-sum-wait">⏳ รอ <b>{waitingNames || curState.name}</b> อนุมัติ · ขั้นที่ {wf.currentStateIndex + 1}/{wf.states.length} ({curState.name})</div>
+          )}
+          <label className="vd-sum-toggle"><input type="checkbox" checked={showEmpty} onChange={e => setShowEmpty(e.target.checked)} /> แสดงช่องที่ว่างด้วย</label>
+        </div>
         <Card s={SECS[0]} id="s1">
           <div className="vd-grid">
-            <F label="Employee" value={i.employee} /><F label="Department" value={i.dept} /><F label="Sales Person" value={i.sales_person} />
-            <F label="Company / Customer" value={i.customer_name || i.company} wide />
+            <F label="Employee" value={i.employee} always /><F label="Department" value={i.dept} /><F label="Sales Person" value={i.sales_person} />
+            <F label="Company / Customer" value={i.customer_name || i.company} wide always />
             <F label="Customer Code" value={i.customer_code} /><F label="Company" value={i.company} />
             <F label="Customer Type" value={({ new: 'New Customer', current: 'Current Customer' })[i.customer_type] || i.customer_type} />
             <F label="Customer Address" value={i.customer_address} wide />
-            <F label="Request Date" value={D(i.request_date)} /><F label="Visit Date" value={D(i.visit_date)} />
-            <F label="Time Out" value={i.time_from} /><F label="Time In" value={i.time_to} />
+            <F label="Request Date" value={D(i.request_date)} /><F label="Visit Date" value={D(i.visit_date)} always />
+            <F label="Time Out" value={i.time_from} always /><F label="Time In" value={i.time_to} always />
             <F label="Job Type" value={i.job_type} /><F label="Location" value={i.location} /><F label="Product" value={i.product} />
-            <F label="Purpose" value={i.purpose} wide />
+            <F label="Purpose" value={i.purpose} wide always />
             <F label="Meeting Start" value={i.meeting_start} /><F label="Meeting End" value={i.meeting_end} />
             <F label="Transport" value={i.transport} /><F label="License Plate" value={i.license_plate} />
             <F label="Mileage Out" value={i.mileage_out} /><F label="Mileage In" value={i.mileage_in} />
@@ -98,10 +121,12 @@ export default function VisitDetailView({ data }) {
             {arr(data.custom_fields).map((f) => <F key={f.field_key} label={f.label} value={cfValue(f)} wide={f.field_type === 'textarea'} />)}
           </div>
           <Sub title="Contact Information">
+            {!arr(v.contacts).some(c => c && (c.name || c.telephone || c.mobile || c.email)) && !showEmpty ? <div className="vd-none">ไม่ได้ระบุ</div> : (
             <table className="vd-tbl"><thead><tr><th>Name</th><th>Position</th><th>Telephone</th><th>Mobile</th><th>Email</th></tr></thead>
               <tbody>{arr(v.contacts).map((c, k) => (
                 <tr key={k}><td>{c.name}</td><td>{c.position}</td><td>{txt(c.telephone)}{c.ext ? ` ต่อ ${c.ext}` : ''}</td><td>{c.mobile}</td><td>{c.email}</td></tr>
               ))}</tbody></table>
+            )}
           </Sub>
         </Card>
         <Card s={SECS[1]} id="s2"><Chips items={(v.objective || {}).items} other={(v.objective || {}).other} /></Card>
@@ -169,5 +194,6 @@ export default function VisitDetailView({ data }) {
         </Card>
       </div>
     </div>
+    </ShowEmpty.Provider>
   );
 }

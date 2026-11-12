@@ -6,6 +6,7 @@ import PageHero from '../components/PageHero';
 import { api } from '../lib/api';
 import { useToast } from '../lib/ToastContext';
 import { useAuth } from '../lib/AuthContext';
+import { confirmDialog } from '../lib/ConfirmContext';
 
 const COMPANIES = ['TAC', 'FAC', 'HTC'];
 // ระดับลูกค้า + สี (ตรงกับหัวข้อ Customer Level ในฟอร์ม Visit)
@@ -24,51 +25,86 @@ function LevelPill({ value }) {
 const addrCell = { maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
 const emptyForm = { name: '', contact_person: '', phone: '', email: '', address: '', company: '', code: '' };
 
-// แปลง header ของไฟล์ (Excel/CSV) ให้ยืดหยุ่น รองรับหลายชื่อคอลัมน์ที่พบได้บ่อยจากไฟล์ SAP
+// แปลง header ของไฟล์ (Excel/CSV) ให้ยืดหยุ่น — โยนไฟล์ส่งออกจาก SAP (Business Partner) เข้ามาได้ทั้งไฟล์
+// ระบบเลือกเฉพาะคอลัมน์ที่รู้จัก คอลัมน์อื่น (Credit Limit, Route, Group Code ฯลฯ) ข้ามไปเอง ไม่ต้องตัดไฟล์ก่อน
 const HEADER_MAP = {
-  code: ['code', 'รหัส', 'รหัสลูกค้า', 'customer code', 'customer_code'],
-  name: ['name', 'ชื่อ', 'ชื่อลูกค้า', 'ชื่อบริษัท', 'customer name', 'customer_name'],
-  contact_person: ['contact_person', 'ผู้ติดต่อ', 'contact', 'contact person'],
-  phone: ['phone', 'เบอร์โทร', 'โทรศัพท์', 'tel'],
+  code: ['code', 'รหัส', 'รหัสลูกค้า', 'customer code', 'customer_code', 'bp code'],
+  name: ['name', 'ชื่อ', 'ชื่อลูกค้า', 'ชื่อบริษัท', 'customer name', 'customer_name', 'bp name'],
+  // คอลัมน์ "Sales" ในหน้าเว็บ (ใน SAP ช่อง Sales Employee Code เก็บเป็นชื่อพนักงานขาย)
+  contact_person: ['contact_person', 'ผู้ติดต่อ', 'contact', 'contact person', 'sales', 'sales employee code', 'sales employee name', 'sales employee'],
+  phone: ['phone', 'เบอร์โทร', 'โทรศัพท์', 'tel', 'telephone 1', 'telephone'],
   email: ['email', 'อีเมล', 'e-mail'],
+  sso: ['sso'],
   address: ['address', 'ที่อยู่'],
-  tax_id: ['tax_id', 'เลขผู้เสียภาษี', 'tax id', 'taxid']
+  tax_id: ['tax_id', 'เลขผู้เสียภาษี', 'tax id', 'taxid', 'federal tax id']
 };
+// ที่อยู่แบบหลายคอลัมน์ของ SAP: ใช้ Address1-3 ก่อน (ครบที่สุด) ไม่มีค่อยต่อจาก Bill-to Street/Block/City/Zip
+const ADDRESS_PARTS = [['address1', 'address2', 'address3'], ['bill-to street', 'bill-to block', 'bill-to city', 'bill-to zip code']];
 
 function normalizeHeader(h) {
-  return (h || '').toString().trim().toLowerCase();
+  return (h || '').toString().replace(/^﻿/, '').trim().toLowerCase();
 }
-
-function mapRow(headerIndex, row) {
-  const get = (key) => {
-    const idx = headerIndex[key];
-    return idx === undefined ? '' : (row[idx] ?? '').toString().trim();
-  };
-  return {
-    code: get('code'), name: get('name'), contact_person: get('contact_person'),
-    phone: get('phone'), email: get('email'), address: get('address'), tax_id: get('tax_id')
-  };
+// ตัดอักขระควบคุมที่ติดมาจาก SAP/Excel เช่น "_x001C_" และช่องว่างซ้ำ
+function cleanText(v) {
+  return (v ?? '').toString().replace(/_x[0-9A-Fa-f]{4}_/g, ' ').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
 }
+const SCI_RE = /^\d+(\.\d+)?E\+\d+$/i; // เลขที่ Excel แปลงเป็นรูป 1.35559E+11 (หลักท้ายหายไปแล้ว)
 
-// อ่านไฟล์ .xlsx / .xls / .csv ในเบราว์เซอร์ แล้วคืนค่าเป็น array ของ record ที่ map คอลัมน์แล้ว
+// อ่านไฟล์ .xlsx / .xls / .csv ในเบราว์เซอร์ คืน { records, used: [คอลัมน์ที่ใช้], ignored: จำนวนคอลัมน์ที่ข้าม, badTax: จำนวนเลขภาษีที่เสีย }
 async function parseFileToRecords(file) {
   const buf = await file.arrayBuffer();
-  const wb = XLSX.read(buf, { type: 'array' });
+  // .csv อ่านเป็นข้อความล้วน (raw) — ไม่งั้น SheetJS แปลง "1.35559E+11" เป็นตัวเลข 135559000000 ซึ่งเป็นเลขภาษีที่ผิด
+  const isText = /\.(csv|txt)$/i.test(file.name || '');
+  const wb = XLSX.read(buf, { type: 'array', raw: isText });
   const sheet = wb.Sheets[wb.SheetNames[0]];
   const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '' });
-  if (!rows.length) return [];
+  const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' }); // ค่าดิบ (เลขภาษีจาก .xlsx ที่เก็บเป็นตัวเลข)
+  if (!rows.length) return { records: [], used: [], ignored: 0, badTax: 0 };
 
+  const rawHeader = rows[0].map(h => cleanText(String(h).replace(/^﻿/, '')));
   const headerRow = rows[0].map(normalizeHeader);
   const headerIndex = {};
   Object.entries(HEADER_MAP).forEach(([key, aliases]) => {
     const idx = headerRow.findIndex(h => aliases.includes(h));
     if (idx !== -1) headerIndex[key] = idx;
   });
+  // ที่อยู่: ใช้ Address1-3 ก่อนเสมอ (ครบที่สุด) -> Bill-to Street/Block/City/Zip -> คอลัมน์ชื่อ "Address"/"ที่อยู่" ทุกช่อง
+  // (ไฟล์ HTC มีหัว "Address" ซ้ำ 2 ช่อง ถ้าหยิบช่องแรกช่องเดียวจะได้แค่บ้านเลขที่+ถนน)
+  let addrIdx = [];
+  for (const set of ADDRESS_PARTS) {
+    const found = set.map(n => headerRow.indexOf(n)).filter(i => i !== -1);
+    if (found.length) { addrIdx = found; break; }
+  }
+  if (!addrIdx.length) addrIdx = headerRow.map((h, i) => (HEADER_MAP.address.includes(h) ? i : -1)).filter(i => i !== -1);
+  delete headerIndex.address;
+  const usedIdx = new Set([...Object.values(headerIndex), ...addrIdx]);
 
-  return rows.slice(1)
-    .filter(r => r.some(cell => (cell ?? '').toString().trim() !== ''))
-    .map(r => mapRow(headerIndex, r))
-    .filter(r => r.code && r.name);
+  let badTax = 0;
+  const records = [];
+  rows.slice(1).forEach((r, i) => {
+    if (!r.some(cell => (cell ?? '').toString().trim() !== '')) return;
+    const get = (key) => (headerIndex[key] === undefined ? '' : cleanText(r[headerIndex[key]]));
+    let tax = '';
+    if (headerIndex.tax_id !== undefined) {
+      const raw = (rawRows[i + 1] || [])[headerIndex.tax_id];
+      // .xlsx ที่เก็บเป็นตัวเลข: ได้เลขเต็ม แต่ 0 นำหน้าหาย -> เติมกลับให้ครบ 13 หลัก (เลขผู้เสียภาษีไทย)
+      if (typeof raw === 'number' && Number.isFinite(raw)) { tax = String(Math.round(raw)); if (tax.length >= 10 && tax.length < 13) tax = tax.padStart(13, '0'); }
+      else {
+        tax = cleanText(raw);
+        if (SCI_RE.test(tax)) { badTax++; tax = ''; } // CSV ที่ Excel ทำเลขเสียแล้ว -> ไม่ส่ง (ระบบเก็บเลขเดิมไว้)
+      }
+    }
+    const address = addrIdx.map(ix => cleanText(r[ix])).filter(Boolean).join(' ');
+    const sales = get('contact_person');
+    const rec = { code: get('code'), name: get('name'), contact_person: /^-?no sales employee-?$/i.test(sales) ? '' : sales, phone: get('phone'), email: get('email'), sso: get('sso'), address, tax_id: tax };
+    if (rec.code && rec.name) records.push(rec);
+  });
+  return {
+    records,
+    used: rawHeader.filter((h, ix) => usedIdx.has(ix) && h),
+    ignored: rawHeader.filter((h, ix) => !usedIdx.has(ix) && h).length,
+    badTax
+  };
 }
 
 export default function Customers() {
@@ -96,6 +132,7 @@ export default function Customers() {
   const [importCompany, setImportCompany] = useState(COMPANIES[0]);
   const [importRecords, setImportRecords] = useState(null); // parsed records รอ confirm
   const [importFileName, setImportFileName] = useState('');
+  const [importInfo, setImportInfo] = useState(null); // คอลัมน์ที่ใช้/ข้าม + เลขภาษีที่เสีย (แสดงก่อนยืนยัน)
   const [importing, setImporting] = useState(false);
 
   // เลขลำดับคำค้น: ผลของคำค้นเก่าที่ตอบกลับช้ากว่าจะถูกทิ้ง (พิมพ์เร็วๆ แล้วรายการไม่ค้างเป็นผลของคำก่อนหน้า)
@@ -158,7 +195,7 @@ export default function Customers() {
   };
 
   const remove = async (id) => {
-    if (!confirm('ยืนยันลบลูกค้ารายนี้หรือไม่?')) return;
+    if (!(await confirmDialog('ยืนยันลบลูกค้ารายนี้หรือไม่?', { tone: 'danger', confirm: 'ลบลูกค้า' }))) return;
     try {
       await api.del(`/api/customers/${id}`);
       toast('ลบสำเร็จ', 'success');
@@ -179,13 +216,14 @@ export default function Customers() {
     if (!file) return;
     setImportFileName(file.name);
     try {
-      const records = await parseFileToRecords(file);
-      if (!records.length) {
-        toast('อ่านไฟล์ไม่พบข้อมูล กรุณาตรวจสอบว่ามีคอลัมน์ code และ name', 'error');
+      const parsed = await parseFileToRecords(file);
+      if (!parsed.records.length) {
+        toast('อ่านไฟล์ไม่พบข้อมูล กรุณาตรวจสอบว่ามีคอลัมน์รหัสลูกค้า (code / BP Code) และชื่อ (name / BP Name)', 'error');
         setImportRecords(null);
         return;
       }
-      setImportRecords(records);
+      setImportInfo(parsed);
+      setImportRecords(parsed.records);
     } catch (err) {
       toast('ไม่สามารถอ่านไฟล์นี้ได้ กรุณาตรวจสอบรูปแบบไฟล์', 'error');
       setImportRecords(null);
@@ -194,11 +232,10 @@ export default function Customers() {
 
   const confirmImport = async () => {
     if (!importRecords || !importRecords.length) return;
-    const ok = confirm(
+    const ok = (await confirmDialog(
       `ยืนยันนำเข้าข้อมูล ${importRecords.length} รายการเข้าบริษัท ${importCompany}?\n\n` +
       `คำเตือน: ลูกค้าเดิมของบริษัท ${importCompany} ที่ "ไม่มี" อยู่ในไฟล์นี้จะถูกลบออกทั้งหมด ` +
-      `(ยกเว้นรายที่มีคำขอ Visit เก่าผูกอยู่ จะถูกเก็บถาวรแทนการลบ)`
-    );
+      `(ยกเว้นรายที่มีคำขอ Visit เก่าผูกอยู่ จะถูกเก็บถาวรแทนการลบ)`, { tone: 'warning', confirm: 'นำเข้าข้อมูล' }));
     if (!ok) return;
 
     setImporting(true);
@@ -222,10 +259,9 @@ export default function Customers() {
   // ---------- Delete all ----------
   const deleteAll = async () => {
     const scopeLabel = !COMPANIES.includes(companyFilter) ? 'ทุกบริษัท' : `บริษัท ${companyFilter}`;
-    const ok = confirm(
+    const ok = (await confirmDialog(
       `ยืนยันลบข้อมูลลูกค้าทั้งหมดของ ${scopeLabel}?\n\n` +
-      `คำเตือน: การกระทำนี้ไม่สามารถย้อนกลับได้ (รายที่มีคำขอ Visit เก่าผูกอยู่จะถูกเก็บถาวรแทนการลบจริง)`
-    );
+      `คำเตือน: การกระทำนี้ไม่สามารถย้อนกลับได้ (รายที่มีคำขอ Visit เก่าผูกอยู่จะถูกเก็บถาวรแทนการลบจริง)`, { tone: 'danger', confirm: 'ลบทั้งหมด' }));
     if (!ok) return;
     try {
       const qs = COMPANIES.includes(companyFilter) ? `?company=${companyFilter}` : '';
@@ -252,7 +288,7 @@ export default function Customers() {
 
   const confirmMerge = async () => {
     if (!mergeTarget) return;
-    if (!confirm(`ยืนยันรวม "${mergeSource.name}" (${mergeSource.code}) เข้ากับ "${mergeTarget.name}" (${mergeTarget.code})?\n\nคำขอ Visit/OT ที่ผูกกับรายนี้จะถูกย้ายไปที่ลูกค้าปลายทาง และรายนี้จะถูกลบออก`)) return;
+    if (!(await confirmDialog(`ยืนยันรวม "${mergeSource.name}" (${mergeSource.code}) เข้ากับ "${mergeTarget.name}" (${mergeTarget.code})?\n\nคำขอ Visit/OT ที่ผูกกับรายนี้จะถูกย้ายไปที่ลูกค้าปลายทาง และรายนี้จะถูกลบออก`, { tone: 'warning', confirm: 'รวมลูกค้า' }))) return;
     setMerging(true);
     try {
       const r = await api.post(`/api/customers/${mergeSource.id}/merge`, { target_id: mergeTarget.id });
@@ -419,7 +455,7 @@ export default function Customers() {
       {/* นำเข้าจากไฟล์ Excel/CSV */}
       {importOpen && (
         <div className="modal-bg" onClick={(e) => { if (e.target === e.currentTarget) setImportOpen(false); }}>
-          <div className="modal">
+          <div className="modal" style={{ width: 620 }}>
             <div className="modal-head">
               <h3>นำเข้าฐานข้อมูลลูกค้าจากไฟล์</h3>
               <button className="modal-close" onClick={() => setImportOpen(false)}>&times;</button>
@@ -435,18 +471,30 @@ export default function Customers() {
                 <label>ไฟล์ (.xlsx, .xls, .csv)</label>
                 <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv" onChange={handleFileChange} />
                 <p className="muted" style={{ fontSize: 13, marginTop: 6 }}>
-                  คอลัมน์ที่ต้องมี: code, name (รองรับด้วย: contact_person, phone, email, address, tax_id — ชื่อคอลัมน์ภาษาไทยก็ได้เช่น รหัสลูกค้า, ชื่อลูกค้า)
+                  โยนไฟล์ส่งออกจาก SAP เข้ามาได้ทั้งไฟล์ ไม่ต้องตัดคอลัมน์ — ระบบเลือกเฉพาะ รหัส (BP Code), ชื่อ (BP Name), Sales, ที่อยู่ (Address1-3), เบอร์โทร, อีเมล, เลขผู้เสียภาษี ที่เหลือข้ามไปเอง
+                  (หรือใช้หัวคอลัมน์ code, name, contact_person, phone, email, address, tax_id ก็ได้) · แนะนำบันทึกเป็น .xlsx เพราะ .csv จาก Excel ทำเลขผู้เสียภาษีเสีย
                 </p>
               </div>
               {importRecords && (
                 <div style={{ margin: '10px 0' }}>
                   <p><strong>{importFileName}</strong> — อ่านพบ {importRecords.length} รายการที่ข้อมูลครบ</p>
-                  <div style={{ maxHeight: 180, overflow: 'auto', border: '1px solid var(--border)', borderRadius: 8 }}>
+                  {importInfo && (
+                    <p className="muted" style={{ fontSize: 12.5, margin: '4px 0 8px' }}>
+                      ใช้คอลัมน์: {importInfo.used.join(', ')}{importInfo.ignored ? ` · ข้าม ${importInfo.ignored} คอลัมน์ที่ไม่เกี่ยวข้อง` : ''}
+                    </p>
+                  )}
+                  {importInfo && importInfo.badTax > 0 && (
+                    <div style={{ padding: '8px 10px', background: '#fff7e6', border: '1px solid #f5d9a0', borderRadius: 8, fontSize: 12.5, color: '#8a5a00', marginBottom: 8 }}>
+                      ⚠️ เลขผู้เสียภาษี {importInfo.badTax} รายการถูก Excel แปลงเป็นรูป 1.23E+12 (เลขท้ายหายแล้ว) — ระบบจะไม่นำเข้าเลขนี้และเก็บเลขเดิมในระบบไว้
+                      ถ้าต้องการอัปเดตเลขภาษีด้วย ให้ส่งออกจาก SAP เป็น .xlsx แทน .csv
+                    </div>
+                  )}
+                  <div style={{ maxHeight: 220, overflow: 'auto', border: '1px solid var(--border)', borderRadius: 8 }}>
                     <table>
-                      <thead><tr><th>code</th><th>name</th><th>contact_person</th></tr></thead>
+                      <thead><tr><th>รหัส</th><th>ชื่อ</th><th>Sales</th><th>SSO</th><th>ที่อยู่</th></tr></thead>
                       <tbody>
                         {importRecords.slice(0, 5).map((r, i) => (
-                          <tr key={i}><td>{r.code}</td><td>{r.name}</td><td>{r.contact_person || '-'}</td></tr>
+                          <tr key={i}><td>{r.code}</td><td>{r.name}</td><td>{r.contact_person || '-'}</td><td>{r.sso || '-'}</td><td style={{ maxWidth: 220, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={r.address}>{r.address || '-'}</td></tr>
                         ))}
                       </tbody>
                     </table>

@@ -5,6 +5,7 @@ import Layout from '../components/Layout';
 import { api, todayLocal } from '../lib/api';
 import { useToast } from '../lib/ToastContext';
 import { useSignatureGate } from '../components/SignatureGate';
+import { useLeaveQuota, QuotaLine } from '../components/LeaveQuota';
 
 const LEAVE_TYPES = ['ลากิจ', 'ลาป่วย', 'ลาพักร้อน'];
 const MODES = [
@@ -63,6 +64,20 @@ export default function LeaveRequest() {
 
   const isHalfOrHours = form.leave_mode !== 'full_day';
 
+  // วันลาคงเหลือของประเภทที่เลือก (ในรอบของวันที่ลา) — ไม่นับใบที่กำลังแก้อยู่
+  const quotas = useLeaveQuota(form.date_from, existing ? existing.id : 0);
+  const q = quotas && quotas.find(x => x.leave_type === form.leave_type);
+  // วันที่ใบนี้จะใช้ (ประมาณจากฟอร์ม): ลาหลายวันไม่คำนวณเพราะระบบหักวันหยุดบริษัทออกให้ที่เซิร์ฟเวอร์ (ตัวเลขจริงตรวจตอนส่ง)
+  const charge = (() => {
+    if (form.leave_mode === 'half_day_morning' || form.leave_mode === 'half_day_afternoon') return 0.5;
+    if (form.leave_mode === 'hours') {
+      const [fh, fm] = (form.time_from || '0:0').split(':').map(Number), [th, tm] = (form.time_to || '0:0').split(':').map(Number);
+      const mins = (th * 60 + tm) - (fh * 60 + fm);
+      return mins > 0 ? mins / 60 / 8 : 0;
+    }
+    return !form.date_to || form.date_to === form.date_from ? 1 : 0;
+  })();
+
   const save = async (isDraft) => {
     if (!isDraft) {
       if (!form.date_from) { toast('กรุณาระบุวันที่ลา', 'error'); return; }
@@ -103,6 +118,7 @@ export default function LeaveRequest() {
                 <select value={form.leave_type} onChange={set('leave_type')} required>
                   {LEAVE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                 </select>
+                <QuotaLine q={q} charge={charge} />
               </div>
               <div className="form-group">
                 <label>รูปแบบการลา <span className="req">*</span></label>

@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api, fmtDate, fmtDateTime } from '../lib/api';
 import { useToast } from '../lib/ToastContext';
+import { confirmDialog } from '../lib/ConfirmContext';
 
 const MAX_EXPORT_W = 600;      // ย่อภาพก่อนส่ง ให้ไฟล์เล็ก (server รับไม่เกิน ~400KB)
 const MAX_DATA_URL_LEN = 380000;
@@ -106,8 +107,8 @@ export default function CustomerSignModal({ request, onClose, onChanged }) {
   // บอกให้ชัดว่ายังขาดอะไร (เดิมปุ่มแค่จางลง ผู้ใช้ไม่รู้ว่าทำไมกดไม่ได้ แล้วปิดหน้าต่างไปโดยลายเซ็นยังไม่ถูกบันทึก)
   const missing = [!hasInk && 'เซ็นชื่อในกรอบ', !name.trim() && 'กรอกชื่อ-นามสกุลผู้เซ็น', !agree && 'ติ๊กยืนยันข้อมูล'].filter(Boolean);
   const unsaved = editing && !locked && (hasInk || name.trim());
-  const requestClose = () => {
-    if (unsaved && !saving && !window.confirm('ลายเซ็นยังไม่ได้บันทึก (ต้องกด "ยืนยันลายเซ็น" ก่อน)\nต้องการปิดและทิ้งลายเซ็นนี้หรือไม่?')) return;
+  const requestClose = async () => {
+    if (unsaved && !saving && !(await confirmDialog('ลายเซ็นยังไม่ได้บันทึก (ต้องกด "ยืนยันลายเซ็น" ก่อน)\nต้องการปิดและทิ้งลายเซ็นนี้หรือไม่?', { tone: 'warning', confirm: 'ปิดและทิ้งลายเซ็น' }))) return;
     onClose();
   };
 
@@ -126,7 +127,7 @@ export default function CustomerSignModal({ request, onClose, onChanged }) {
   };
 
   const remove = async () => {
-    if (!confirm('ลบลายเซ็นลูกค้าของใบนี้หรือไม่?')) return;
+    if (!(await confirmDialog('ลบลายเซ็นลูกค้าของใบนี้หรือไม่?', { tone: 'danger', confirm: 'ลบลายเซ็น' }))) return;
     try {
       await api.del(`/api/visit-requests/${request.id}/customer-signature`);
       toast('ลบลายเซ็นลูกค้าแล้ว', 'success');

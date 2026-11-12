@@ -9,7 +9,9 @@ import { useAuth } from '../lib/AuthContext';
 import { companyLabel } from '../lib/companies';
 import OtPaperForm from '../components/OtPaperForm';
 import { useSignatureGate } from '../components/SignatureGate';
-import { WaitBanner, WaitChip } from '../components/WaitTurn';
+import { WaitBanner, WaitChip, usePendingSplit } from '../components/WaitTurn';
+import { useNoteDialog } from '../components/NoteDialog';
+import { confirmDialog } from '../lib/ConfirmContext';
 
 const TABS = [{ f: 'pending', label: 'รออนุมัติ' }, { f: 'approved', label: 'อนุมัติแล้ว' }, { f: 'rejected', label: 'ไม่อนุมัติ' }, { f: 'revision', label: 'ส่งกลับแก้ไข' }];
 
@@ -47,6 +49,7 @@ function WorkflowTimeline({ workflow }) {
 export default function ApproveOT() {
   const toast = useToast();
   const { ensureSignature, gate } = useSignatureGate(); // ยังไม่มีลายเซ็น -> ถามให้ตั้งก่อน (ข้ามได้)
+  const { askNote, noteDialog } = useNoteDialog(); // ช่องความคิดเห็น/เหตุผลแบบหน้าต่างกลางจอ (แทน prompt ของเบราว์เซอร์)
   const { refreshBadges } = useAuth();
   const [rows, setRows] = useState([]);
   const [tab, setTab] = useState(() => { const s = new URLSearchParams(window.location.search).get('status'); return ['pending','approved','rejected','revision'].includes(s) ? s : 'pending'; });
@@ -62,6 +65,8 @@ export default function ApproveOT() {
     refreshBadges(); // อัปเดตตัวเลขแจ้งเตือนข้างเมนู/กระดิ่งให้ตรงกับรายการล่าสุด
   };
   useEffect(() => { load(tab); }, [tab]);
+  // มีแจ้งเตือนใหม่แบบทันที (เช่น ใบใหม่เข้ามา / ถึงคิวคุณแล้ว) -> โหลดรายการใหม่โดยไม่ต้องกดรีเฟรช
+  useEffect(() => { const h = () => load(tab); window.addEventListener('trisak:realtime', h); return () => window.removeEventListener('trisak:realtime', h); }, [tab]);
 
   const openDetail = async (id) => {
     try {
@@ -86,7 +91,7 @@ export default function ApproveOT() {
 
   // Admin: ให้ OT ที่ค้างอยู่ใช้รายชื่อผู้อนุมัติล่าสุดตาม Template (เฉพาะใบที่ยังไม่มีใครตัดสินใจ)
   const resync = async (id) => {
-    if (!window.confirm('รีเซ็ตสายอนุมัติของคำขอนี้ให้ใช้รายชื่อผู้อนุมัติล่าสุดตาม Template?\n(ทำได้เฉพาะใบที่ยังไม่มีใครตัดสินใจ และจะแจ้งเตือนผู้อนุมัติชุดใหม่)')) return;
+    if (!(await confirmDialog('รีเซ็ตสายอนุมัติของคำขอนี้ให้ใช้รายชื่อผู้อนุมัติล่าสุดตาม Template?\n(ทำได้เฉพาะใบที่ยังไม่มีใครตัดสินใจ และจะแจ้งเตือนผู้อนุมัติชุดใหม่)', { tone: 'warning', confirm: 'รีเซ็ตสายอนุมัติ' }))) return;
     try {
       const r = await api.post(`/api/ot-requests/${id}/resync-workflow`);
       toast(`รีเซ็ตสายอนุมัติแล้ว — รอ ${(r.waiting_for || []).join(', ') || 'ผู้อนุมัติ'}`, 'success');
@@ -95,13 +100,11 @@ export default function ApproveOT() {
     } catch (err) { toast(err.message, 'error'); }
   };
 
+const subtitleOf = (id) => { const r = rows.find(x => x.id === id) || (detail && detail.request && detail.request.id === id ? detail.request : null); return r ? [r.code, r.requester_name].filter(Boolean).join(' · ') : ''; };
   const decide = async (id, action) => {
     if (action === 'approve' && !(await ensureSignature('approve'))) return false;
-    const promptText = action === 'approve' ? 'ความคิดเห็น (ถ้ามี) ก่อนอนุมัติ:' : action === 'revision' ? 'ระบุสิ่งที่ต้องแก้ไข:' : 'เหตุผลที่ไม่อนุมัติ:';
-    const input = prompt(promptText, '');
-    if (input === null) return false; // กด Cancel = ยกเลิกการตัดสินใจ ไม่ส่งอะไรไป
-    const note = input;
-    if (action === 'revision' && !note.trim()) { toast('กรุณาระบุสิ่งที่ต้องแก้ไข', 'error'); return; }
+    const note = await askNote(action, { subtitle: subtitleOf(id) }); // ส่งกลับแก้ไข = ต้องระบุเหตุผล (หน้าต่างบังคับให้กรอกเอง)
+    if (note === null) return false; // กดยกเลิก/ปิด = ยกเลิกการตัดสินใจ ไม่ส่งอะไรไป
     try {
       await api.post(`/api/ot-requests/${id}/${action}`, { note });
       toast(action === 'approve' ? 'อนุมัติคำขอ OT สำเร็จ' : action === 'revision' ? 'ส่งกลับให้แก้ไขแล้ว' : 'บันทึกการไม่อนุมัติแล้ว', 'success');
@@ -110,19 +113,22 @@ export default function ApproveOT() {
     } catch (err) { toast(err.message, 'error'); }
   };
 
+  const { shown, splitBar, emptyText } = usePendingSplit(rows, tab === 'pending'); // แยก 'รอฉันอนุมัติ' / 'รอผู้อื่นก่อน'
   return (
     <Layout title="อนุมัติ OT (Approve Overtime)">
       {gate}
+      {noteDialog}
       <PageHero icon="check" tone="orange" title="อนุมัติ OT" desc="ตรวจสอบและอนุมัติคำขอทำงานล่วงเวลาที่รอคุณพิจารณา" />
       <div className="tabs">
         {TABS.map(t => <div key={t.f} className={`tab ${tab === t.f ? 'active' : ''}`} onClick={() => setTab(t.f)}>{t.label}</div>)}
       </div>
+      {splitBar}
       <div className="card">
         <div className="card-body" style={{ padding: 0 }}>
           <table>
             <thead><tr><th>เลขที่เอกสาร</th><th>วันที่ยื่น</th><th>ผู้ขอ</th><th>บริษัท</th><th>วันที่ทำ OT</th><th>เวลา</th><th>ชั่วโมง</th><th>จัดการ</th></tr></thead>
             <tbody>
-              {rows.length ? rows.map(r => (
+              {shown.length ? shown.map(r => (
                 <tr key={r.id} style={r.status === 'pending' && r.is_update ? { background: '#fff8ea', boxShadow: 'inset 4px 0 0 #f5a524' } : undefined}>
                   <td className="nowrap"><b>{r.code}</b></td>
                   <td>
@@ -137,7 +143,7 @@ export default function ApproveOT() {
                   <td>{r.time_from} - {r.time_to}</td>
                   <td>{r.hours} ชม.</td>
                   <td>
-                    <button className="btn btn-outline btn-sm" onClick={() => openDetail(r.id)}>ดู</button>{' '}
+                    <button className="btn btn-outline btn-sm" onClick={() => openDetail(r.id)}>ดูรายละเอียด</button>{' '}
                     {r.status === 'pending' && r.can_act && (
                       <>
                         <button className="btn btn-success btn-sm" onClick={() => decide(r.id, 'approve')}>อนุมัติ</button>{' '}
@@ -153,7 +159,7 @@ export default function ApproveOT() {
                     )}
                   </td>
                 </tr>
-              )) : <tr><td colSpan={8} className="empty">ไม่มีรายการในหมวดนี้</td></tr>}
+              )) : <tr><td colSpan={8} className="empty">{emptyText}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -173,7 +179,7 @@ export default function ApproveOT() {
                 <div><b>ลูกค้า:</b> {detail.request.customer_name ? `${detail.request.customer_code || ''} - ${detail.request.customer_name}` : '-'}</div>
                 <div><b>Project No.:</b> {detail.request.project_no || '-'}</div>
                 <div><b>Job No.:</b> {detail.request.job_no || '-'}</div>
-                <div className="full"><b>เหตุผล:</b> {detail.request.reason || '-'}</div>
+                <div className="full"><b>เหตุผล / หมายเหตุ:</b> {detail.request.reason || '-'}</div>
                 {detail.request.notes && <div className="full"><b>หมายเหตุ:</b> {detail.request.notes}</div>}
               </div>
               <hr style={{ border: 'none', borderTop: '1px solid var(--border)', margin: '14px 0' }} />

@@ -33,7 +33,13 @@ const QUOTA_RULES = {
   'ลากิจ':     { total: 'personal_total', used: 'personal_used', enforce: true },
   'ลาป่วย':    { total: 'sick_total',     used: 'sick_used',     enforce: false }
 };
-const fmtDays = (n) => (Math.round(n * 100) / 100).toString();
+// แสดงจำนวนวันลาพร้อมหน่วย: 2.5 -> '2 วัน 4 ชม.', 0.125 -> '1 ชม.' (8 ชม. = 1 วัน — ตรงกับหน้าเว็บ components/LeaveQuota.jsx)
+const fmtDays = (n) => {
+  const v = Math.max(0, Number(n) || 0);
+  let d = Math.floor(v + 1e-9); let h = Math.round((v - d) * 8 * 10) / 10;
+  if (h >= 8) { d += 1; h = 0; }
+  return (!d && !h) ? '0 วัน' : [d ? d + ' วัน' : '', h ? h + ' ชม.' : ''].filter(Boolean).join(' ');
+};
 // ลารายชั่วโมงหักสิทธิ์เป็นวัน: 8 ชม. = 1 วัน (ตรงกับรายงาน routes/report.js, utils/reportQueries.js)
 const HOURS_PER_DAY = 8;
 function chargeDays(r) {
@@ -83,17 +89,27 @@ function balanceTarget(userId, dateFrom) {
 }
 const USED_COL = entitlement.USED_COL;
 
-function quotaError(userId, leaveType, days, excludeRequestId, dateFrom) {
+// ยอดสิทธิ์ของประเภทการลาหนึ่ง ในรอบของวันที่ลา: สิทธิ์ / ใช้ไป / รออนุมัติ (จองไว้) / คงเหลือ
+// ใช้ทั้งตอนตรวจโควต้า และแสดงยอดคงเหลือในฟอร์มลา / หน้าลาของฉัน / หน้าอนุมัติ (ตัวเลขจึงตรงกันทุกที่)
+function quotaInfo(userId, leaveType, dateFrom, excludeRequestId) {
   const rule = QUOTA_RULES[leaveType];
-  if (!rule || !rule.enforce || !(days > 0)) return null;
+  if (!rule) return null;
   const t = balanceTarget(userId, dateFrom);
   const reserved = db.prepare(`SELECT COALESCE(SUM(duration_days + duration_hours / ${HOURS_PER_DAY}.0), 0) AS d FROM leave_requests
     WHERE requester_id = ? AND leave_type = ? AND status = 'pending' AND id != ? AND date_from BETWEEN ? AND ?`)
     .get(userId, leaveType, excludeRequestId || 0, t.start, t.end).d;
-  const remaining = (t.row[rule.total] || 0) - (t.row[rule.used] || 0) - reserved;
+  const total = t.row[rule.total] || 0, used = t.row[rule.used] || 0;
+  return { leave_type: leaveType, total, used, reserved, remaining: total - used - reserved, enforce: rule.enforce, cycle_start: t.start, cycle_end: t.end, label: t.label || '' };
+}
+
+function quotaError(userId, leaveType, days, excludeRequestId, dateFrom) {
+  const rule = QUOTA_RULES[leaveType];
+  if (!rule || !rule.enforce || !(days > 0)) return null;
+  const q = quotaInfo(userId, leaveType, dateFrom, excludeRequestId);
+  const t = { label: q.label }; const reserved = q.reserved; const remaining = q.remaining;
   if (days > remaining + 1e-9) {
-    return `สิทธิ์${leaveType}${t.label || ''}คงเหลือ ${fmtDays(Math.max(0, remaining))} วัน` +
-      `${reserved > 0 ? ` (รวมที่รออนุมัติอยู่ ${fmtDays(reserved)} วันแล้ว)` : ''} ไม่พอสำหรับการลา ${fmtDays(days)} วัน กรุณาติดต่อผู้ดูแลระบบหากต้องการปรับสิทธิ์`;
+    return `สิทธิ์${leaveType}${t.label || ''}คงเหลือ ${fmtDays(Math.max(0, remaining))}` +
+      `${reserved > 0 ? ` (รวมที่รออนุมัติอยู่ ${fmtDays(reserved)} แล้ว)` : ''} ไม่พอสำหรับการลา ${fmtDays(days)} กรุณาติดต่อผู้ดูแลระบบหากต้องการปรับสิทธิ์`;
   }
   return null;
 }
@@ -275,8 +291,18 @@ router.get('/:id', requireAuth, (req, res) => {
     can_act: lr.status === 'pending' && approvalEngine.canActOn('leave', lr.id, req.session.userId),
     upcoming: lr.status === 'pending' && approvalEngine.isUpcomingFor('leave', lr.id, req.session.userId),
     waiting_for: lr.status === 'pending' ? approvalEngine.currentApproverNames('leave', lr.id).join(', ') : '',
-    can_resync: isAdmin && lr.status === 'pending' && approvalEngine.canResync('leave', lr.id)
+    can_resync: isAdmin && lr.status === 'pending' && approvalEngine.canResync('leave', lr.id),
+    // ใบที่รออนุมัติ: ยอดคงเหลือของผู้ขอ (ไม่นับใบนี้) + วันที่ใบนี้จะหัก — ผู้อนุมัติเห็นว่าอนุมัติแล้วจะเหลือเท่าไหร่
+    quota: lr.status === 'pending' ? { ...quotaInfo(lr.requester_id, lr.leave_type, lr.date_from, lr.id), charge: chargeDays(lr) } : null
   });
+});
+
+// GET /api/leave-requests/quota/me?date=YYYY-MM-DD&exclude=<id> -> ยอดสิทธิ์คงเหลือทุกประเภทของฉัน ในรอบของวันที่ลา
+// (ใช้แสดงใต้ช่องประเภทการลาในฟอร์ม และแถบสรุปที่หน้าลาของฉัน) — ต้องอยู่ก่อน '/:id' แต่ path มี 2 ท่อนจึงไม่ชนกัน
+router.get('/quota/me', requireAuth, (req, res) => {
+  const date = checks.dateNum(req.query.date) === null ? null : String(req.query.date);
+  const exclude = Number(req.query.exclude) || 0;
+  res.json({ quotas: LEAVE_TYPES.map(t => quotaInfo(req.session.userId, t, date, exclude)), hours_per_day: HOURS_PER_DAY });
 });
 
 // สร้างคำขอลา (save_as: 'draft' หรือส่งเลย)
@@ -452,8 +478,25 @@ router.post('/:id/cancel', requireAuth, (req, res) => {
       // คืนวันลาเข้ารอบของวันที่ลา (ที่เดียวกับที่หักไว้ตอนอนุมัติ) — ใบของรอบหน้ายังไม่ถูกหัก จึงไม่ต้องคืน
       const col = USED_COL[lr.leave_type];
       if (col && chargeDays(lr) > 0) balanceTarget(lr.requester_id, lr.date_from).apply(col, -chargeDays(lr));
-      db.prepare(`INSERT INTO notifications (user_id, type, message, related_id) VALUES (?, 'leave_rejected', ?, ?)`)
+      db.prepare(`INSERT INTO notifications (user_id, type, message, related_id) VALUES (?, 'leave_cancelled', ?, ?)`)
         .run(lr.requester_id, `คำขอลา #${lr.code} (${lr.leave_type}) ถูกยกเลิกโดยผู้ดูแลระบบ${note ? ' · ' + note : ''}`, lr.id);
+      // แจ้งหัวหน้า/ผู้อนุมัติทุกคนที่อนุมัติใบนี้ไว้ ให้รู้ว่าใบลาถูกยกเลิก (พนักงานกลับมาทำงานตามปกติ)
+      const approverIds = new Set(db.prepare(`
+        SELECT DISTINCT a.user_id FROM request_workflows w
+        JOIN request_workflow_states s ON s.workflow_id = w.id
+        JOIN request_workflow_approvers a ON a.workflow_state_id = s.id
+        WHERE w.module = 'leave' AND w.request_id = ? AND a.decision = 'approve'
+      `).all(lr.id).map(r => r.user_id));
+      if (lr.approver_id) approverIds.add(lr.approver_id); // ใบที่อนุมัติแบบระบบเดิม (ไม่มี workflow)
+      approverIds.delete(lr.requester_id);
+      approverIds.delete(req.session.userId); // คนที่กดยกเลิกเองไม่ต้องแจ้งตัวเอง
+      if (approverIds.size) {
+        const who = (db.prepare('SELECT full_name FROM users WHERE id = ?').get(lr.requester_id) || {}).full_name || 'พนักงาน';
+        const range = lr.date_to && lr.date_to !== lr.date_from ? `${toThaiDate(lr.date_from)} ถึง ${toThaiDate(lr.date_to)}` : toThaiDate(lr.date_from);
+        const msg = `ใบลา #${lr.code} ของ ${who} (${lr.leave_type} ${range}) ที่คุณอนุมัติไว้ ถูกยกเลิกโดยผู้ดูแลระบบ${note ? ' · ' + note : ''}`;
+        const ins = db.prepare(`INSERT INTO notifications (user_id, type, message, related_id) VALUES (?, 'leave_cancelled', ?, ?)`);
+        approverIds.forEach(uid => ins.run(uid, msg, lr.id));
+      }
     }
     db.prepare(`INSERT INTO leave_history (leave_request_id, action_by, action, note) VALUES (?, ?, ?, ?)`)
       .run(lr.id, req.session.userId, wasApproved ? 'ยกเลิกโดยผู้ดูแลระบบ' : 'ยกเลิก', note);

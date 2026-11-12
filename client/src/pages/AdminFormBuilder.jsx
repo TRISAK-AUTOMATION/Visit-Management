@@ -6,6 +6,7 @@ import PageHero from '../components/PageHero';
 import { api } from '../lib/api';
 import { useToast } from '../lib/ToastContext';
 import FormOptionsEditor from '../components/FormOptionsEditor';
+import { confirmDialog } from '../lib/ConfirmContext';
 
 const FIELD_TYPES = [
   { v: 'text', label: 'ข้อความสั้น (Text)' },
@@ -226,7 +227,7 @@ export default function AdminFormBuilder() {
   };
 
   const remove = async (f) => {
-    if (!confirm(`ต้องการลบ Field "${f.label}" ใช่หรือไม่?\n\nคำเตือน: ข้อมูลที่เคยกรอกไว้ในคำขอ Visit เก่าจะยังอยู่ในฐานข้อมูล แต่จะไม่มีชื่อหัวข้อกำกับให้แสดงอีกต่อไป หากต้องการเก็บข้อมูลไว้ แนะนำให้กด "ปิดใช้งาน" แทนการลบ`)) return;
+    if (!(await confirmDialog(`ต้องการลบ Field "${f.label}" ใช่หรือไม่?\n\nคำเตือน: ข้อมูลที่เคยกรอกไว้ในคำขอ Visit เก่าจะยังอยู่ในฐานข้อมูล แต่จะไม่มีชื่อหัวข้อกำกับให้แสดงอีกต่อไป หากต้องการเก็บข้อมูลไว้ แนะนำให้กด "ปิดใช้งาน" แทนการลบ`, { tone: 'danger', confirm: 'ลบ Field' }))) return;
     try {
       await api.del(`/api/form-fields/${f.id}`);
       toast('ลบสำเร็จ', 'success');

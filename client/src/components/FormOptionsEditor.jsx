@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { useToast } from '../lib/ToastContext';
 import { clearFormOptionsCache } from '../lib/useFormOptions';
 import Loading from './Loading';
+import { confirmDialog } from '../lib/ConfirmContext';
 
 export default function FormOptionsEditor() {
   const toast = useToast();
@@ -29,7 +30,7 @@ export default function FormOptionsEditor() {
     setAdding(a => ({ ...a, [g.key]: '' }));
   }, 'เพิ่มตัวเลือกแล้ว');
   const patch = (it, body, msg) => run(() => api.patch(`/api/form-options/${it.id}`, body), msg);
-  const del = (it) => { if (window.confirm(`ลบตัวเลือก "${it.value}" ?\n(คำขอเก่าที่เลือกไว้ยังเก็บข้อความเดิมไว้ ไม่หาย)`)) run(() => api.del(`/api/form-options/${it.id}`), 'ลบแล้ว'); };
+  const del = async (it) => { if ((await confirmDialog(`ลบตัวเลือก "${it.value}" ?\n(คำขอเก่าที่เลือกไว้ยังเก็บข้อความเดิมไว้ ไม่หาย)`, { tone: 'danger', confirm: 'ลบตัวเลือก' }))) run(() => api.del(`/api/form-options/${it.id}`), 'ลบแล้ว'); };
   const move = (g, idx, dir) => {
     const ids = g.items.map(i => i.id); const j = idx + dir;
     if (j < 0 || j >= ids.length) return;

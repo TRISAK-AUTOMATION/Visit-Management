@@ -38,6 +38,7 @@ import AdminDataRetention from './pages/AdminDataRetention';
 import AdminEmailSettings from './pages/AdminEmailSettings';
 import AdminPdfSettings from './pages/AdminPdfSettings';
 import AdminBrands from './pages/AdminBrands';
+import AdminAnnouncements from './pages/AdminAnnouncements';
 import AdminApprovalTemplates from './pages/AdminApprovalTemplates';
 
 // Employee Summary: เฉพาะ Approver/Admin (Backend ตรวจสิทธิ์ซ้ำอีกชั้น)
@@ -81,7 +82,7 @@ export default function App() {
       <Route path="/report/summary" element={<ProtectedRoute><ReportSummaryGuard /></ProtectedRoute>} />
       <Route path="/report/employee/:id" element={<ProtectedRoute><ReportEmployeeGuard /></ProtectedRoute>} />
       <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
-      <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
+      <Route path="/settings" element={<ProtectedRoute check={(m) => m && m.role === 'Admin'}><Settings /></ProtectedRoute>} />
       <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
       <Route path="/admin-users" element={<ProtectedRoute roles={['Admin']}><AdminUsers /></ProtectedRoute>} />
       <Route path="/my-team" element={<ProtectedRoute check={(me) => me.can_evaluate}><MyTeam /></ProtectedRoute>} />
@@ -93,6 +94,7 @@ export default function App() {
       <Route path="/admin-data-retention" element={<ProtectedRoute roles={['Admin']}><AdminDataRetention /></ProtectedRoute>} />
       <Route path="/admin-email-settings" element={<ProtectedRoute roles={['Admin']}><AdminEmailSettings /></ProtectedRoute>} />
       <Route path="/admin-pdf-settings" element={<ProtectedRoute roles={['Admin']}><AdminPdfSettings /></ProtectedRoute>} />
+      <Route path="/admin-announcements" element={<ProtectedRoute roles={['Admin']}><AdminAnnouncements /></ProtectedRoute>} />
       <Route path="/admin-brands" element={<ProtectedRoute roles={['Admin']}><AdminBrands /></ProtectedRoute>} />
       <Route path="/admin-approval-templates" element={<ProtectedRoute roles={['Admin']}><AdminApprovalTemplates /></ProtectedRoute>} />
 

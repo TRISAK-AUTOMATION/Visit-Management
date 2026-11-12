@@ -413,6 +413,10 @@ const userCols = db.prepare(`PRAGMA table_info(users)`).all().map(c => c.name);
 if (!userCols.includes('email_notify')) {
   db.exec(`ALTER TABLE users ADD COLUMN email_notify INTEGER NOT NULL DEFAULT 1`);
 }
+// full_name_en: ชื่อ-นามสกุลภาษาอังกฤษ (ไม่บังคับ) — ผู้ใช้แก้เองได้ที่หน้าโปรไฟล์ / Admin แก้ได้ที่หน้าจัดการผู้ใช้
+if (!userCols.includes('full_name_en')) {
+  db.exec(`ALTER TABLE users ADD COLUMN full_name_en TEXT NOT NULL DEFAULT ''`);
+}
 // is_active: เปิด/ปิดการใช้งานบัญชี (ทำโดย Admin) — default เปิดใช้งานอยู่แล้ว
 if (!userCols.includes('is_active')) {
   db.exec(`ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1`);

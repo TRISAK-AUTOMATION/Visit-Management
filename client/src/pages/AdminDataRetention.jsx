@@ -7,6 +7,7 @@ import RIcon from '../components/report/ReportIcons';
 import '../components/ui-kit.css';
 import { api, fmtDateTime } from '../lib/api';
 import { useToast } from '../lib/ToastContext';
+import { confirmDialog } from '../lib/ConfirmContext';
 
 const UNIT_LABEL = { day: 'วัน', month: 'เดือน', year: 'ปี' };
 
@@ -47,7 +48,7 @@ export default function AdminDataRetention() {
   };
 
   const runNow = async () => {
-    if (!confirm('ยืนยันรันการลบข้อมูลอัตโนมัติทันทีตามกฎที่ "เปิดใช้งาน" อยู่ตอนนี้?\n\nการลบไม่สามารถย้อนกลับได้')) return;
+    if (!(await confirmDialog('ยืนยันรันการลบข้อมูลอัตโนมัติทันทีตามกฎที่ "เปิดใช้งาน" อยู่ตอนนี้?\n\nการลบไม่สามารถย้อนกลับได้', { tone: 'danger', confirm: 'รันการลบทันที' }))) return;
     setRunningNow(true);
     try {
       const { results } = await api.post('/api/retention-settings/run-now');

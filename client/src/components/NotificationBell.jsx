@@ -5,7 +5,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/AuthContext';
 import './notification-bell.css';
 
-const ICONS = { new_request: '📝', approved: '✅', rejected: '❌', revision: '✏️', reminder: '🔔', leave_new_request: '🏖', leave_approved: '✅', leave_rejected: '❌', leave_revision: '✏️', ot_new_request: '⏰', ot_approved: '✅', ot_rejected: '❌', ot_revision: '✏️', upcoming_request: '⏳', leave_upcoming_request: '⏳', ot_upcoming_request: '⏳' };
+const ICONS = { new_request: '📝', approved: '✅', rejected: '❌', revision: '✏️', reminder: '🔔', leave_new_request: '🏖', leave_approved: '✅', leave_rejected: '❌', leave_revision: '✏️', ot_new_request: '⏰', ot_approved: '✅', ot_rejected: '❌', ot_revision: '✏️', upcoming_request: '⏳', leave_upcoming_request: '⏳', ot_upcoming_request: '⏳', leave_cancelled: '🚫', visit_tomorrow: '📅', visit_unrecorded: '📝', pending_soon: '⚠️', ot_pending_soon: '⚠️' };
 
 // แจ้งเตือนแต่ละประเภทพาไปหน้าที่เกี่ยวข้อง
 function targetOf(n) {
@@ -15,6 +15,8 @@ function targetOf(n) {
   const approve = { visit: '/approve-requests', leave: '/approve-leave', ot: '/approve-ot' }[mod];
   const mine = { visit: '/my-requests', leave: '/my-leave', ot: '/my-ot' }[mod];
   if (kind === 'new_request' || kind === 'reminder' || kind === 'upcoming_request') return `${approve}?status=pending`;
+  if (kind === 'pending_soon') return n.related_id ? `${approve}?id=${n.related_id}` : `${approve}?status=pending`; // ใบใกล้ถึงวันแต่ยังไม่อนุมัติ
+  if (kind === 'visit_tomorrow' || kind === 'visit_unrecorded') return n.related_id ? `${mine}?id=${n.related_id}` : mine; // เตือนก่อนวัน Visit / ยังไม่บันทึกผล
   if (['approved', 'rejected', 'revision'].includes(kind)) return `${mine}?status=${kind}`;
   return '/notifications';
 }

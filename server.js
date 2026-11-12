@@ -14,7 +14,7 @@ app.set('trust proxy', 1);
 app.use(require('./utils/securityHeaders'));
 // รับ JSON ขนาดใหญ่ (ไฟล์แนบ/ลายเซ็น/โลโก้/รูปโปรไฟล์ เป็น base64) เฉพาะเส้นทางที่จำเป็น ที่เหลือจำกัด 1MB
 const bigJson = express.json({ limit: '8mb' });
-['/api/visit-requests', '/api/leave-requests', '/api/pdf-settings', '/api/users', '/api/form-fields'].forEach((p) => app.use(p, bigJson));
+['/api/visit-requests', '/api/leave-requests', '/api/pdf-settings', '/api/users', '/api/form-fields', '/api/announcements'].forEach((p) => app.use(p, bigJson));
 // นำเข้าลูกค้าจากไฟล์ Excel/CSV ส่งทั้งไฟล์เป็น JSON (ไฟล์ลูกค้าจริง ~1.7MB -> JSON ใหญ่กว่านั้น) — เฉพาะเส้นทางนี้ (Admin)
 app.use('/api/customers/import', express.json({ limit: '20mb' }));
 app.use(express.json({ limit: '1mb' }));
@@ -46,6 +46,8 @@ require('./utils/dbMaintenance').ensureColumns(require('./db/database'));
 require('./utils/dbMaintenance').ensureIndexes(require('./db/database'));
 
 // ---------- API ROUTES ----------
+// แจ้งเตือนแบบทันที (Server-Sent Events) — หน้าเว็บเปิดค้างไว้ รับสัญญาณเมื่อมีแจ้งเตือนใหม่ (ดู utils/realtime.js)
+app.get('/api/events', require('./routes/middleware').requireAuth, require('./utils/realtime').subscribe);
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/dashboard', require('./routes/dashboard'));
 app.use('/api/visit-requests', require('./routes/visitRequests'));
@@ -61,6 +63,7 @@ app.use('/api/report', require('./routes/report'));
 app.use('/api/report', require('./routes/reportData')); // รายงาน Visit/OT/Leave/Employee Summary + Export
 app.use('/api/approval-templates', require('./routes/approvalTemplates'));
 app.use('/api/notifications', require('./routes/notifications'));
+app.use('/api/announcements', require('./routes/announcements')); // ประกาศ + สรุปวันนี้ใครลา/ไป Visit (ป๊อปอัปตอนเข้าระบบ)
 app.use('/api/users', require('./routes/users'));
 app.use('/api/departments', require('./routes/departments'));
 app.use('/api/holidays', require('./routes/holidays'));

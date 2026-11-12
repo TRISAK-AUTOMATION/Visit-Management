@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import Layout from '../components/Layout';
 import { api } from '../lib/api';
 import { useToast } from '../lib/ToastContext';
+import { confirmDialog } from './ConfirmContext';
 
 export default function AdminProfilePermissions() {
   const toast = useToast();
@@ -31,7 +32,7 @@ export default function AdminProfilePermissions() {
   };
 
   const revoke = async (id) => {
-    if (!confirm('ยืนยันถอนสิทธิ์นี้หรือไม่?')) return;
+    if (!(await confirmDialog('ยืนยันถอนสิทธิ์นี้หรือไม่?', { tone: 'warning', confirm: 'ถอนสิทธิ์' }))) return;
     try { await api.del(`/api/kpi/permissions/${id}`); toast('ถอนสิทธิ์สำเร็จ', 'success'); load(); }
     catch (err) { toast(err.message, 'error'); }
   };

@@ -17,6 +17,7 @@ import { usePageContent } from '../lib/PageContentContext';
 import { useFormOptions } from '../lib/useFormOptions';
 import './visit-form.css';
 import { useSignatureGate } from '../components/SignatureGate';
+import { confirmDialog } from '../lib/ConfirmContext';
 
 // ---------------------------------------------------------------- ค่าคงที่
 const JOB_TYPES = ['เข้าพบลูกค้า', 'ติดตั้ง/บริการ', 'นำเสนอสินค้า', 'ติดตามงาน', 'ประชุมงาน', 'อื่นๆ'];
@@ -728,7 +729,7 @@ export default function VisitRequest() {
         try {
           const q = new URLSearchParams({ date: form.visit_date, time_from: form.time_from || '', time_to: form.time_to || '', exclude_id: editingRequest ? editingRequest.id : '' });
           const { conflicts } = await api.get(`/api/visit-requests/conflicts?${q.toString()}`);
-          if (conflicts && conflicts.length && !window.confirm(`วัน-เวลานี้ทับกับรายการอื่นของคุณ:\n${conflicts.map(c => '• ' + c.label).join('\n')}\n\nต้องการส่งคำขอต่อหรือไม่?`)) { setSaving(false); return; }
+          if (conflicts && conflicts.length && !(await confirmDialog(`วัน-เวลานี้ทับกับรายการอื่นของคุณ:\n${conflicts.map(c => '• ' + c.label).join('\n')}\n\nต้องการส่งคำขอต่อหรือไม่?`, { tone: 'warning', confirm: 'ส่งคำขอต่อ' }))) { setSaving(false); return; }
         } catch (ce) { /* ตรวจไม่ได้ก็ไม่ขัดการส่ง */ }
       }
       let customerId = form.customer_id;
@@ -760,8 +761,8 @@ export default function VisitRequest() {
     }
   };
 
-  const handleCancel = () => {
-    if (dirty && !window.confirm('มีข้อมูลที่ยังไม่ได้บันทึกลงระบบ ต้องการออกจากหน้านี้หรือไม่?\n(ระบบเก็บฉบับร่างอัตโนมัติไว้ในเครื่องนี้ให้แล้ว)')) return;
+  const handleCancel = async () => {
+    if (dirty && !(await confirmDialog('มีข้อมูลที่ยังไม่ได้บันทึกลงระบบ ต้องการออกจากหน้านี้หรือไม่?\n(ระบบเก็บฉบับร่างอัตโนมัติไว้ในเครื่องนี้ให้แล้ว)', { tone: 'warning', confirm: 'ออกจากหน้านี้' }))) return;
     navigate('/my-requests');
   };
 
