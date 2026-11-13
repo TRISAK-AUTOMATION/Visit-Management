@@ -38,7 +38,7 @@ export default function LeaveBalance({ leave, totals, startDate }) {
             <tr><td>รออนุมัติ</td><td>{fmt(detail.pending_days)} วัน ({detail.pending_count} คำขอ)</td></tr>
             <tr><td>คงเหลือ</td><td><b>{fmt(detail.remaining)} วัน</b></td></tr>
           </tbody></table>
-          {!detail.enforced && <p className="muted" style={{ fontSize: 12 }}>ลาป่วยไม่ตัดสิทธิ์: ลาเกินสิทธิ์ได้ ส่วนเกินเป็นลาไม่รับค่าจ้าง</p>}
+          <p className="muted" style={{ fontSize: 12 }}>ลาเกินสิทธิ์ที่กำหนดได้ โดยระบบจะแจ้งเตือนและแสดงให้ผู้อนุมัติเห็นว่าเกินกี่วัน</p>
           <div className="form-actions"><Link className="btn btn-primary" to="/my-leave" onClick={() => setDetail(null)}>ดูประวัติการลา</Link></div>
         </Modal>
       )}

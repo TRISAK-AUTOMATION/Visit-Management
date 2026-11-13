@@ -29,18 +29,19 @@ export function useLeaveQuota(date, exclude, refreshKey = 0) {
 }
 
 // บรรทัดเดียวใต้ช่องประเภทการลาในฟอร์ม: "คงเหลือ 4 วัน จากสิทธิ์ 6 วัน (รออนุมัติ 1 วัน)"
-export function QuotaLine({ q, charge = 0 }) {
+export function QuotaLine({ q, charge = 0, forApprover = false }) {
   if (!q) return null;
   const after = q.remaining - (charge || 0);
-  const over = q.enforce && charge > 0 && after < -1e-9;
+  const over = charge > 0 && after < -1e-9;
+  const overBy = Math.min(charge, -after); // วันที่เกินสิทธิ์ (ถ้าคงเหลือติดลบอยู่แล้ว = ทั้งใบ)
   return (
     <div className={`lq-line ${over ? 'over' : q.remaining <= 0 ? 'zero' : ''}`}>
       คงเหลือ <b>{fmtLeaveDays(q.remaining)}</b> จากสิทธิ์ {fmtLeaveDays(q.total)}
       {q.reserved > 0 && <> · รออนุมัติอยู่ {fmtLeaveDays(q.reserved)}</>}
       {q.label && <span className="muted">{q.label}</span>}
       {charge > 0 && (over
-        ? <div>⚠ ใบนี้ใช้ {fmtLeaveDays(charge)} — เกินสิทธิ์ที่เหลือ ระบบจะไม่ให้ส่ง กรุณาติดต่อ HR/ผู้ดูแลระบบ</div>
-        : <div className="muted">ถ้าอนุมัติใบนี้ ({fmtLeaveDays(charge)}) จะเหลือ {fmtLeaveDays(after)}{!q.enforce && after < 0 ? ' (ลาป่วยเกินสิทธิ์ได้ ส่วนที่เกินเป็นลาไม่รับค่าจ้าง)' : ''}</div>)}
+        ? <div>⚠️ ใบนี้ใช้ {fmtLeaveDays(charge)} — <b>เกินสิทธิ์ที่กำหนด {fmtLeaveDays(overBy)}</b> {forApprover ? ' — พิจารณาตามเหตุผลที่แจ้ง' : ' (ยังส่งได้ ผู้อนุมัติจะเห็นว่าเกินสิทธิ์)'}</div>
+        : <div className="muted">ถ้าอนุมัติใบนี้ ({fmtLeaveDays(charge)}) จะเหลือ {fmtLeaveDays(after)}</div>)}
     </div>
   );
 }

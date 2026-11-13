@@ -1,11 +1,12 @@
 // client/src/pages/LeaveRequest.jsx - ฟอร์มสร้าง/แก้ไขคำขอลา
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { api, todayLocal } from '../lib/api';
 import { useToast } from '../lib/ToastContext';
 import { useSignatureGate } from '../components/SignatureGate';
-import { useLeaveQuota, QuotaLine } from '../components/LeaveQuota';
+import { useLeaveQuota, QuotaLine, fmtLeaveDays } from '../components/LeaveQuota';
+import { confirmDialog } from '../lib/ConfirmContext';
 
 const LEAVE_TYPES = ['ลากิจ', 'ลาป่วย', 'ลาพักร้อน'];
 const MODES = [
@@ -31,6 +32,7 @@ export default function LeaveRequest() {
   const [form, setForm] = useState(initial);
   const [existing, setExisting] = useState(null);
   const [saving, setSaving] = useState(false);
+  const warnedOver = useRef(false); // เตือนเกินสิทธิ์ไปแล้วก่อนส่ง -> ไม่ต้องเตือนซ้ำหลังส่ง
 
   useEffect(() => {
     if (!id) { setExisting(null); setForm(initial); return; }
@@ -67,8 +69,8 @@ export default function LeaveRequest() {
   // วันลาคงเหลือของประเภทที่เลือก (ในรอบของวันที่ลา) — ไม่นับใบที่กำลังแก้อยู่
   const quotas = useLeaveQuota(form.date_from, existing ? existing.id : 0);
   const q = quotas && quotas.find(x => x.leave_type === form.leave_type);
-  // วันที่ใบนี้จะใช้ (ประมาณจากฟอร์ม): ลาหลายวันไม่คำนวณเพราะระบบหักวันหยุดบริษัทออกให้ที่เซิร์ฟเวอร์ (ตัวเลขจริงตรวจตอนส่ง)
-  const charge = (() => {
+  // วันที่ใบนี้จะใช้ (ประมาณจากฟอร์ม): ลาหลายวันไม่คำนวณเพราะระบบหักวันหยุดบริษัทออกให้ที่เซิร์ฟเวอร์ (ใช้ serverCharge แทน)
+  const localCharge = (() => {
     if (form.leave_mode === 'half_day_morning' || form.leave_mode === 'half_day_afternoon') return 0.5;
     if (form.leave_mode === 'hours') {
       const [fh, fm] = (form.time_from || '0:0').split(':').map(Number), [th, tm] = (form.time_to || '0:0').split(':').map(Number);
@@ -77,29 +79,62 @@ export default function LeaveRequest() {
     }
     return !form.date_to || form.date_to === form.date_from ? 1 : 0;
   })();
+  // ถามเซิร์ฟเวอร์ว่าใบนี้ใช้กี่วันจริง (หักวันหยุดแล้ว) — ลาหลายวันจะเห็นยอด/คำเตือนเกินสิทธิ์ก่อนส่ง
+  const chargeQS = () => new URLSearchParams({
+    type: form.leave_type, mode: form.leave_mode, from: form.date_from || '',
+    to: form.leave_mode === 'full_day' ? (form.date_to || form.date_from || '') : (form.date_from || ''),
+    tf: form.time_from || '', tt: form.time_to || '', exclude: existing ? existing.id : 0
+  }).toString();
+  const [serverCharge, setServerCharge] = useState(null);
+  useEffect(() => {
+    if (!form.date_from) { setServerCharge(null); return undefined; }
+    let alive = true;
+    const t = setTimeout(() => {
+      api.get(`/api/leave-requests/quota/charge?${chargeQS()}`).then(r => { if (alive) setServerCharge(r.charge); }).catch(() => {});
+    }, 250);
+    return () => { alive = false; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.leave_type, form.leave_mode, form.date_from, form.date_to, form.time_from, form.time_to, existing && existing.id]);
+  const charge = serverCharge ?? localCharge;
 
   const save = async (isDraft) => {
+    warnedOver.current = false;
     if (!isDraft) {
       if (!form.date_from) { toast('กรุณาระบุวันที่ลา', 'error'); return; }
       if (!form.reason.trim()) { toast('กรุณาระบุเหตุผลการลา', 'error'); return; }
       if (form.leave_mode === 'hours' && (!form.time_from || !form.time_to)) {
         toast('กรุณาระบุเวลาเริ่มต้น-สิ้นสุด', 'error'); return;
       }
+      // ลาเกินสิทธิ์ส่งได้ แต่ต้องให้ผู้ขอยืนยันก่อน — ถามยอดล่าสุดจากเซิร์ฟเวอร์ตอนกดส่ง (กันยอดในฟอร์มเก่า/ยังโหลดไม่เสร็จ)
+      let chk = null;
+      try { chk = await api.get(`/api/leave-requests/quota/charge?${chargeQS()}`); } catch { chk = null; }
+      const useCharge = chk ? chk.charge : charge;
+      const overBy = chk ? chk.over_days : (q ? Math.max(0, useCharge - Math.max(0, q.remaining)) : 0);
+      if (overBy > 1e-9) {
+        const left = Math.max(0, useCharge - overBy);
+        const ok = await confirmDialog(
+          `ใช้สิทธิ์${form.leave_type}เกินที่กำหนด\n${form.leave_type}คงเหลือ ${fmtLeaveDays(left)} แต่ใบนี้ใช้ ${fmtLeaveDays(useCharge)} — เกินสิทธิ์ ${fmtLeaveDays(overBy)}\n\nยังส่งคำขอได้ ผู้อนุมัติจะเห็นว่าใบนี้เกินสิทธิ์และพิจารณาตามเหตุผลที่แจ้ง\nต้องการส่งคำขอต่อหรือไม่?`,
+          { tone: 'warning', confirm: 'ยืนยัน ส่งคำขอ' });
+        if (!ok) return;
+        warnedOver.current = true;
+      }
       if (!(await ensureSignature('submit'))) return;
     }
     setSaving(true);
     const payload = { ...form, date_to: form.leave_mode === 'full_day' ? (form.date_to || form.date_from) : form.date_from, save_as: isDraft ? 'draft' : undefined };
     try {
+      let res = null;
       if (existing) {
         await api.put(`/api/leave-requests/${existing.id}`, payload);
-        if (!isDraft && existing.status === 'draft') await api.post(`/api/leave-requests/${existing.id}/submit`);
+        if (!isDraft && existing.status === 'draft') res = await api.post(`/api/leave-requests/${existing.id}/submit`);
         // ใบที่ถูกตีกลับ: บันทึกแล้วส่งใหม่เข้า workflow ทันที (เริ่มจาก State แรก)
-        if (!isDraft && existing.status === 'revision') await api.post(`/api/leave-requests/${existing.id}/resubmit`);
+        if (!isDraft && existing.status === 'revision') res = await api.post(`/api/leave-requests/${existing.id}/resubmit`);
         toast(!isDraft && existing.status === 'revision' ? 'แก้ไขและส่งคำขอใหม่สำเร็จ' : 'บันทึกสำเร็จ', 'success');
       } else {
-        const r = await api.post('/api/leave-requests', payload);
-        toast(isDraft ? `บันทึกฉบับร่างสำเร็จ (${r.code})` : `ส่งคำขอลาสำเร็จ (${r.code})`, 'success');
+        res = await api.post('/api/leave-requests', payload);
+        toast(isDraft ? `บันทึกฉบับร่างสำเร็จ (${res.code})` : `ส่งคำขอลาสำเร็จ (${res.code})`, 'success');
       }
+      if (res && res.over_days > 0 && !warnedOver.current) toast(`⚠️ ใบนี้ลาเกินสิทธิ์ที่กำหนด ${fmtLeaveDays(res.over_days)} — ผู้อนุมัติจะเห็นและพิจารณาตามเหตุผล`, 'warning');
       // สำเร็จแล้วคงปุ่มไว้ในสถานะ saving จนเปลี่ยนหน้า (กันกดซ้ำแล้วได้คำขอซ้ำ)
       setTimeout(() => navigate('/my-leave'), 600);
     } catch (err) { toast(err.message, 'error'); setSaving(false); }

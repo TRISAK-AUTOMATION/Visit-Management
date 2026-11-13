@@ -26,8 +26,9 @@ const EDITABLE_STATUSES = ['draft', 'revision'];
 
 function isValidLeaveType(t) { return LEAVE_TYPES.includes(t); }
 
-// ตรวจโควต้าวันลาตอนส่งคำขอ (นับคำขอที่รออนุมัติอยู่แล้วเป็นวันที่ถูกจองไว้ด้วย กันยื่นหลายใบรวดเดียวเกินสิทธิ์)
-// ปรับ true/false ตามนโยบาย: ลาป่วยตั้งเป็น false เพราะกฎหมายให้ลาป่วยได้เกินสิทธิ์ที่ได้ค่าจ้าง (ส่วนเกินเป็นลาไม่รับค่าจ้าง)
+// ยอดโควต้าวันลา (นับคำขอที่รออนุมัติอยู่แล้วเป็นวันที่ถูกจองไว้ด้วย)
+// นโยบาย: ลาเกินสิทธิ์ "ส่งได้" ทุกประเภท — ระบบแจ้งเตือนผู้ขอ และผู้อนุมัติเห็นว่าเกินกี่วัน (จ่าย/ไม่จ่ายพิจารณาตามเหตุผล)
+// enforce: ใช้แค่เลือกโทนข้อความในหน้าเว็บ (ไม่ได้บล็อกการส่งแล้ว)
 const QUOTA_RULES = {
   'ลาพักร้อน': { total: 'vacation_total', used: 'vacation_used', enforce: true },
   'ลากิจ':     { total: 'personal_total', used: 'personal_used', enforce: true },
@@ -102,17 +103,14 @@ function quotaInfo(userId, leaveType, dateFrom, excludeRequestId) {
   return { leave_type: leaveType, total, used, reserved, remaining: total - used - reserved, enforce: rule.enforce, cycle_start: t.start, cycle_end: t.end, label: t.label || '' };
 }
 
-function quotaError(userId, leaveType, days, excludeRequestId, dateFrom) {
-  const rule = QUOTA_RULES[leaveType];
-  if (!rule || !rule.enforce || !(days > 0)) return null;
+// จำนวนวันที่ใบนี้ "เกินสิทธิ์" (0 = ไม่เกิน) — ไม่บล็อกการส่ง ใช้บันทึกประวัติ/แจ้งผู้ขอ
+function quotaOver(userId, leaveType, days, excludeRequestId, dateFrom) {
+  if (!QUOTA_RULES[leaveType] || !(days > 0)) return 0;
   const q = quotaInfo(userId, leaveType, dateFrom, excludeRequestId);
-  const t = { label: q.label }; const reserved = q.reserved; const remaining = q.remaining;
-  if (days > remaining + 1e-9) {
-    return `สิทธิ์${leaveType}${t.label || ''}คงเหลือ ${fmtDays(Math.max(0, remaining))}` +
-      `${reserved > 0 ? ` (รวมที่รออนุมัติอยู่ ${fmtDays(reserved)} แล้ว)` : ''} ไม่พอสำหรับการลา ${fmtDays(days)} กรุณาติดต่อผู้ดูแลระบบหากต้องการปรับสิทธิ์`;
-  }
-  return null;
+  const over = days - Math.max(0, q.remaining);
+  return over > 1e-9 ? Math.round(over * 1000) / 1000 : 0;
 }
+const submitAction = (base, over) => (over > 0 ? `${base} (เกินสิทธิ์ ${fmtDays(over)})` : base);
 function isValidLeaveMode(m) { return LEAVE_MODES.includes(m); }
 
 // เช็คว่าผู้ใช้นี้มี Template อนุมัติของโมดูล "leave" ที่เปิดใช้งานอยู่ (is_active=1) และเลือกเขาไว้เป็น Requester จริงหรือไม่
@@ -305,6 +303,19 @@ router.get('/quota/me', requireAuth, (req, res) => {
   res.json({ quotas: LEAVE_TYPES.map(t => quotaInfo(req.session.userId, t, date, exclude)), hours_per_day: HOURS_PER_DAY });
 });
 
+// GET /api/leave-requests/quota/charge?type=&mode=&from=&to=&tf=&tt=&exclude= -> วันที่ใบนี้จะใช้จริง (หักวันหยุดแล้ว) + เกินสิทธิ์กี่วัน
+// ใช้ในฟอร์มลาเพื่อเตือน "ลาเกินสิทธิ์" ก่อนกดส่ง (ลาหลายวันฝั่งหน้าเว็บนับวันหยุดเองไม่ได้)
+router.get('/quota/charge', requireAuth, (req, res) => {
+  const type = String(req.query.type || ''); const mode = String(req.query.mode || '');
+  const from = String(req.query.from || ''); const to = String(req.query.to || '') || from;
+  if (!isValidLeaveType(type) || !isValidLeaveMode(mode) || checks.dateNum(from) === null) return res.json({ charge: 0, over_days: 0 });
+  if (mode === 'full_day' && (checks.dateNum(to) === null || to < from || checks.dateNum(to) - checks.dateNum(from) > 400)) return res.json({ charge: 0, over_days: 0 });
+  const dur = computeDuration({ leave_mode: mode, date_from: from, date_to: to, time_from: String(req.query.tf || ''), time_to: String(req.query.tt || '') });
+  const charge = chargeDays(dur);
+  const exclude = Number(req.query.exclude) || 0;
+  res.json({ charge, over_days: quotaOver(req.session.userId, type, charge, exclude, from) });
+});
+
 // สร้างคำขอลา (save_as: 'draft' หรือส่งเลย)
 // ไฟล์แนบเป็น Data URL ที่หน้าเว็บอ่านจากไฟล์ (≤ 4MB → base64 ≈ 5.4 ล้านตัวอักษร) ต้องขึ้นต้นด้วย data: เท่านั้น
 // กันค่าอื่น (เช่น javascript:) ที่จะถูกนำไปใส่ใน href ของลิงก์ดาวน์โหลด
@@ -342,9 +353,8 @@ router.post('/', requireAuth, (req, res) => {
   if (!isDraft) {
     const ovErr = checks.leaveOverlapError(db, req.session.userId, { leave_mode, date_from, date_to: dur.date_to, time_from: dur.time_from, time_to: dur.time_to });
     if (ovErr) return res.status(400).json({ error: ovErr });
-    const qErr = quotaError(req.session.userId, leave_type, chargeDays(dur), 0, date_from);
-    if (qErr) return res.status(400).json({ error: qErr });
   }
+  const overDays = isDraft ? 0 : quotaOver(req.session.userId, leave_type, chargeDays(dur), 0, date_from);
   const status = isDraft ? 'draft' : 'pending';
 
   let code, info;
@@ -372,11 +382,11 @@ router.post('/', requireAuth, (req, res) => {
     return res.status(201).json({ id: lrId, code, status });
   }
 
-  db.prepare(`INSERT INTO leave_history (leave_request_id, action_by, action) VALUES (?, ?, 'ส่งคำขอ')`).run(lrId, req.session.userId);
-  logAction(req.session.userId, 'submit_leave_request', `ส่งคำขอลา #${code}`);
+  db.prepare(`INSERT INTO leave_history (leave_request_id, action_by, action) VALUES (?, ?, ?)`).run(lrId, req.session.userId, submitAction('ส่งคำขอ', overDays));
+  logAction(req.session.userId, 'submit_leave_request', `ส่งคำขอลา #${code}${overDays ? ` (เกินสิทธิ์ ${fmtDays(overDays)})` : ''}`);
   approvalEngine.createWorkflow('leave', lrId, req.session.userId);
   notifyLeaveSubmitted(lrId);
-  res.status(201).json({ id: lrId, code, status });
+  res.status(201).json({ id: lrId, code, status, over_days: overDays });
 });
 
 router.put('/:id', requireAuth, (req, res) => {
@@ -417,15 +427,14 @@ router.post('/:id/submit', requireAuth, (req, res) => {
   }
   {
     if (lr.leave_mode === 'full_day' && lr.duration_days === 0) return res.status(400).json({ error: 'ช่วงวันที่เลือกเป็นวันหยุดทั้งหมด ไม่ต้องยื่นลา' });
-    const qErr = quotaError(lr.requester_id, lr.leave_type, chargeDays(lr), lr.id, lr.date_from);
-    if (qErr) return res.status(400).json({ error: qErr });
   }
+  const overDays = quotaOver(lr.requester_id, lr.leave_type, chargeDays(lr), lr.id, lr.date_from);
   db.prepare(`UPDATE leave_requests SET status = 'pending' WHERE id = ?`).run(req.params.id);
-  db.prepare(`INSERT INTO leave_history (leave_request_id, action_by, action) VALUES (?, ?, 'ส่งคำขอ')`).run(req.params.id, req.session.userId);
+  db.prepare(`INSERT INTO leave_history (leave_request_id, action_by, action) VALUES (?, ?, ?)`).run(req.params.id, req.session.userId, submitAction('ส่งคำขอ', overDays));
   logAction(req.session.userId, 'submit_leave_request', `ส่งคำขอลา #${lr.code}`);
   approvalEngine.createWorkflow('leave', lr.id, req.session.userId);
   notifyLeaveSubmitted(lr.id);
-  res.json({ ok: true });
+  res.json({ ok: true, over_days: overDays });
 });
 
 // ส่งใหม่หลังถูกส่งกลับให้แก้ไข (revision) - แก้ไขข้อมูลผ่าน PUT /:id ก่อนแล้วค่อยเรียกอันนี้ เพื่อรีเซ็ต workflow กลับไปเริ่มที่ State แรก
@@ -448,15 +457,14 @@ router.post('/:id/resubmit', requireAuth, (req, res) => {
   }
   {
     if (lr.leave_mode === 'full_day' && lr.duration_days === 0) return res.status(400).json({ error: 'ช่วงวันที่เลือกเป็นวันหยุดทั้งหมด ไม่ต้องยื่นลา' });
-    const qErr = quotaError(lr.requester_id, lr.leave_type, chargeDays(lr), lr.id, lr.date_from);
-    if (qErr) return res.status(400).json({ error: qErr });
   }
+  const overDays = quotaOver(lr.requester_id, lr.leave_type, chargeDays(lr), lr.id, lr.date_from);
   db.prepare(`UPDATE leave_requests SET status = 'pending', approver_id = NULL, approved_at = NULL, approval_note = '' WHERE id = ?`).run(req.params.id);
-  db.prepare(`INSERT INTO leave_history (leave_request_id, action_by, action) VALUES (?, ?, 'ส่งคำขอใหม่หลังแก้ไข')`).run(req.params.id, req.session.userId);
+  db.prepare(`INSERT INTO leave_history (leave_request_id, action_by, action) VALUES (?, ?, ?)`).run(req.params.id, req.session.userId, submitAction('ส่งคำขอใหม่หลังแก้ไข', overDays));
   logAction(req.session.userId, 'resubmit_leave_request', `ส่งคำขอลาใหม่หลังแก้ไข #${lr.code}`);
   approvalEngine.createWorkflow('leave', lr.id, req.session.userId); // เริ่ม workflow ใหม่จาก State แรกเสมอ (ดึง Template ล่าสุด ณ ตอนนี้)
   notifyLeaveSubmitted(lr.id);
-  res.json({ ok: true });
+  res.json({ ok: true, over_days: overDays });
 });
 
 router.post('/:id/cancel', requireAuth, (req, res) => {
@@ -736,6 +744,31 @@ router.put('/balances/rules', requireAuth, requireRole('Admin'), (req, res) => {
   const changed = entitlement.syncAll();
   logAction(req.session.userId, 'update_leave_entitlement_rules', `แก้กติกาสิทธิ์วันลาตามอายุงาน (${clean.length} กติกา, ปรับสิทธิ์พนักงาน ${changed} คน)`);
   res.json({ ok: true, updated_users: changed });
+});
+
+// เปิด/ปิด "คำนวณสิทธิ์อัตโนมัติตามอายุงาน" ทีละหลายคน — ต้องอยู่ก่อน PUT /balances/:userId
+// เปิด: เฉพาะคนที่มีวันเริ่มงาน (คนที่ไม่มีจะถูกข้ามและแจ้งกลับ) · ปิด: คงค่าสิทธิ์ล่าสุดไว้เป็นค่ากรอกเอง
+router.put('/balances/bulk-auto', requireAuth, requireRole('Admin'), (req, res) => {
+  const ids = Array.isArray(req.body.user_ids) ? [...new Set(req.body.user_ids.map(Number).filter(n => Number.isInteger(n) && n > 0))] : [];
+  if (!ids.length) return res.status(400).json({ error: 'กรุณาเลือกพนักงานอย่างน้อย 1 คน' });
+  if (ids.length > 2000) return res.status(400).json({ error: 'เลือกพนักงานมากเกินไป' });
+  const auto = req.body.auto ? 1 : 0;
+  const getUser = db.prepare('SELECT id, full_name, start_date FROM users WHERE id = ?');
+  const setAuto = db.prepare(`UPDATE leave_balances SET auto_entitlement = ?, updated_at = datetime('now') WHERE user_id = ?`);
+  const updated = []; const skipped = [];
+  db.transaction(() => {
+    ids.forEach(id => {
+      const u = getUser.get(id);
+      if (!u) return;
+      if (auto && !u.start_date) { skipped.push(u.full_name); return; }
+      ensureBalance(id);
+      setAuto.run(auto, id);
+      if (auto) entitlement.syncUser(id);
+      updated.push(id);
+    });
+  })();
+  logAction(req.session.userId, 'bulk_leave_auto_entitlement', `${auto ? 'เปิด' : 'ปิด'}คำนวณสิทธิ์วันลาอัตโนมัติ ${updated.length} คน${skipped.length ? ` (ข้าม ${skipped.length} คนที่ยังไม่มีวันเริ่มงาน)` : ''}`);
+  res.json({ ok: true, updated: updated.length, skipped });
 });
 
 router.put('/balances/:userId', requireAuth, requireRole('Admin'), (req, res) => {

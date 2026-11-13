@@ -195,7 +195,7 @@ const subtitleOf = (id) => { const r = rows.find(x => x.id === id) || (detail &&
               {detail.quota && (
                 <div style={{ marginBottom: 12 }}>
                   <b style={{ fontSize: 13 }}>สิทธิ์{detail.quota.leave_type}ของผู้ขอ</b>
-                  <QuotaLine q={detail.quota} charge={detail.quota.charge} />
+                  <QuotaLine q={detail.quota} charge={detail.quota.charge} forApprover />
                 </div>
               )}
               <LeavePaperForm r={detail.request} paper={detail.paper} />
