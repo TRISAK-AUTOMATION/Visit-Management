@@ -1,11 +1,14 @@
-// client/src/pages/Login.jsx
+// client/src/pages/Login.jsx — หน้าเข้าสู่ระบบ (Liquid Glass + Industrial)
+// ใช้ระบบเดิมทั้งหมด: login(username, password, remember) จาก AuthContext · redirect กลับหน้าที่ตั้งใจเข้า · แจ้งเตือนผ่าน toast
+// ปรับเฉพาะหน้าตา: ฝั่งซ้ายแบรนด์ + แขนกลหันตามเมาส์ (SVG ล้วน ไม่โหลด WebGL) + พยากรณ์อากาศ · ฝั่งขวาการ์ด Login แบบกระจกฝ้า
 import React, { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/AuthContext';
 import { useToast } from '../lib/ToastContext';
 import logoWhite from '../assets/trisak-logo-white.png';
 import AutomationScene from '../components/AutomationScene';
-const BadgeScene = React.lazy(() => import('../components/BadgeScene'));
+import { useLoginWeather, ForecastStrip, WeatherInline, weatherCss } from '../components/LoginWeather';
+import RobotArm, { robotCss } from '../components/RobotArm';
 
 function greetingFor(d) {
   const h = d.getHours();
@@ -15,12 +18,22 @@ function greetingFor(d) {
   return 'สวัสดีตอนค่ำ';
 }
 
-function webglAvailable() {
-  try {
-    const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
-  } catch { return false; }
-}
+// ไอคอนเส้น (stroke = currentColor)
+const Ico = ({ d, size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{d}</svg>
+);
+const I = {
+  user: <><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>,
+  lock: <><rect x="4.5" y="10.5" width="15" height="10" rx="2.5" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></>,
+  eye: <><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>,
+  eyeOff: <><path d="M3 3l18 18" /><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></>,
+  car: <><path d="M5 16V11l2-5h10l2 5v5" /><path d="M3 16h18v3H3z" /><circle cx="7.5" cy="16" r="1.4" /><circle cx="16.5" cy="16" r="1.4" /></>,
+  sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
+  clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  shield: <><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3Z" /><path d="M8.5 12l2.5 2.5 4.5-5" /></>,
+  arrow: <path d="M5 12h14M13 6l6 6-6 6" />
+};
 
 export default function Login() {
   const { me, login } = useAuth();
@@ -37,69 +50,42 @@ export default function Login() {
   const [remember, setRemember] = useState(false);
   const [showForgot, setShowForgot] = useState(false);
   const [now, setNow] = useState(() => new Date());
-  const [use3D, setUse3D] = useState(false);
   const wrapRef = useRef(null);
-  const heroRef = useRef(null);
-  const pointer = useRef({ x: 0, y: 0, hover: false });
+  const busyRef = useRef(false); // กันกดซ้ำ/กด Enter รัวระหว่างกำลังเข้าสู่ระบบ
+  const wx = useLoginWeather(); // สภาพอากาศจริง (null = ยังโหลดไม่ได้ -> ใช้ภาพประกอบเดิม)
 
+  // นาฬิกาจริงจากเครื่อง อัปเดตทุกวินาที
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 30000);
+    const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
 
-  // เลือกโหมดแสดงผล: คอมที่มีเมาส์ + WebGL + ไม่ได้ปิดแอนิเมชัน = บัตร 3D จริง, นอกนั้น = บัตรแบบเบา (ไม่โหลด three เลย)
-  useEffect(() => {
-    const wide = window.matchMedia('(min-width: 861px)');
-    const decide = () => {
-      const fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      setUse3D(wide.matches && fine && !reduce && webglAvailable());
-    };
-    decide();
-    wide.addEventListener('change', decide);
-    return () => wide.removeEventListener('change', decide);
-  }, []);
-
-  // แสงไล่เมาส์ + พื้นหลังเลื่อนตามเมาส์ + ส่งตำแหน่งเมาส์ให้บัตร 3D (ผ่าน ref ไม่ re-render)
+  // Parallax เบา ๆ ตามเมาส์ (เฉพาะเครื่องที่มีเมาส์ และไม่ได้ปิดแอนิเมชัน) — อัปเดตผ่าน CSS variable ไม่ re-render
   useEffect(() => {
     const wrap = wrapRef.current;
-    const hero = heroRef.current;
-    if (!wrap || !hero) return;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const noHover = window.matchMedia('(hover: none)').matches;
-    if (reduce || noHover) return;
+    if (!wrap) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return undefined;
     let raf = 0;
     const onMove = (e) => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
-        const r = hero.getBoundingClientRect();
-        const px = (e.clientX / window.innerWidth) * 2 - 1;
-        const py = (e.clientY / window.innerHeight) * 2 - 1;
-        wrap.style.setProperty('--mx', `${e.clientX - r.left}px`);
-        wrap.style.setProperty('--my', `${e.clientY - r.top}px`);
-        wrap.style.setProperty('--px', px.toFixed(3));
-        wrap.style.setProperty('--py', py.toFixed(3));
-        pointer.current.x = px;
-        pointer.current.y = py;
+        wrap.style.setProperty('--px', ((e.clientX / window.innerWidth) * 2 - 1).toFixed(3));
+        wrap.style.setProperty('--py', ((e.clientY / window.innerHeight) * 2 - 1).toFixed(3));
+        wrap.style.setProperty('--mx', `${e.clientX}px`);
+        wrap.style.setProperty('--my', `${e.clientY}px`);
       });
     };
-    const enter = () => { pointer.current.hover = true; };
-    const leave = () => { pointer.current.hover = false; };
     window.addEventListener('mousemove', onMove);
-    hero.addEventListener('mouseenter', enter);
-    hero.addEventListener('mouseleave', leave);
-    return () => {
-      window.removeEventListener('mousemove', onMove);
-      hero.removeEventListener('mouseenter', enter);
-      hero.removeEventListener('mouseleave', leave);
-      cancelAnimationFrame(raf);
-    };
+    return () => { window.removeEventListener('mousemove', onMove); cancelAnimationFrame(raf); };
   }, []);
 
   if (me) return <Navigate to={landing} replace />;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (busyRef.current) return;
+    if (!username.trim() || !password) { toast('กรุณากรอก Username และ Password', 'error'); return; }
+    busyRef.current = true;
     setSubmitting(true);
     try {
       await login(username.trim(), password, remember);
@@ -107,122 +93,125 @@ export default function Login() {
     } catch (err) {
       toast(err.message, 'error');
     } finally {
+      busyRef.current = false;
       setSubmitting(false);
     }
   };
 
-  const typed = username.trim();
   const dateText = now.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const timeText = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const timeText = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 
   return (
-    <div className={`tl-wrap ${use3D ? 'has3d' : ''}`} ref={wrapRef}>
-      {/* ---------- Hero ---------- */}
-      <div className="tl-hero" ref={heroRef}>
-        <div className="tl-slants" aria-hidden="true"><i /><i /><i /></div>
-        <div className="tl-spot" aria-hidden="true" />
-        <AutomationScene />
+    <div className="lgn-wrap" ref={wrapRef}>
+      {/* ================= ฝั่งซ้าย: แบรนด์ + ภาพประกอบ ================= */}
+      <section className="lgn-hero" aria-label="TRISAK Management System">
+        <div className="lgn-aurora" aria-hidden="true"><i className="a1" /><i className="a2" /><i className="a3" /></div>
+        <div className="lgn-gridlines" aria-hidden="true" />
+        <div className="lgn-auto"><AutomationScene /></div>
+        <div className="lgn-hero-shade" aria-hidden="true" />
 
-        <div className="tl-hero-inner">
-          <img className="tl-logo tl-rise" style={{ '--d': '0s' }} src={logoWhite} alt="TRISAK GROUP" />
-          <div className="tl-rise" style={{ '--d': '.12s' }}>
-            <div className="tl-hello">{greetingFor(now)}</div>
-            <div className="tl-date">{dateText} · {timeText} น.</div>
+        <div className="lgn-hero-inner">
+          <img className="lgn-logo lgn-in" style={{ '--d': '.15s' }} src={logoWhite} alt="TRISAK GROUP" />
+
+          <div className="lgn-greet lgn-glass lgn-in" style={{ '--d': '.3s' }}>
+            <span className="lgn-greet-dot" aria-hidden="true" />
+            <div>
+              <div className="lgn-hello">{greetingFor(now)}</div>
+              <div className="lgn-date">{dateText} · <time className="lgn-time">{timeText}</time> น.</div>
+              {wx && <WeatherInline wx={wx} />}
+            </div>
           </div>
-          <h2 className="tl-title tl-rise" style={{ '--d': '.2s' }}>Management System</h2>
-          <p className="tl-desc tl-rise" style={{ '--d': '.28s' }}>
-            ระบบบริหารจัดการคำขอออกนอกสถานที่ ลา และ OT ตั้งแต่สร้างคำขอ
-            อนุมัติผ่านอีเมล ไปจนถึงติดตามผลและออกรายงาน
+
+          <h1 className="lgn-title lgn-in" style={{ '--d': '.42s' }}>Management<br /><span>System</span></h1>
+          <p className="lgn-desc lgn-in" style={{ '--d': '.52s' }}>
+            ระบบบริหารจัดการคำขอออกนอกสถานที่ การลา และ OT ตั้งแต่การสร้างคำขอ
+            อนุมัติผ่านออนไลน์ ไปจนถึงติดตามผลและออกรายงาน
           </p>
+          <ul className="lgn-tags lgn-in" style={{ '--d': '.62s' }}>
+            <li><Ico d={I.car} size={15} />Visit</li>
+            <li><Ico d={I.sun} size={15} />การลา</li>
+            <li><Ico d={I.clock} size={15} />OT</li>
+            <li><Ico d={I.shield} size={15} />อนุมัติออนไลน์</li>
+          </ul>
         </div>
 
-        {/* บัตรแบบเบา: โชว์บนมือถือ และบนคอมที่ใช้ 3D ไม่ได้ */}
-        <div className={`tl-mini ${submitting ? 'scanning' : ''}`} aria-hidden="true">
-          <div className="c">{typed ? typed.charAt(0).toUpperCase() : ''}</div>
-          <i className="b1" /><i className="b2" />
-          <div className="scan" />
-        </div>
+        {/* แขนกลหัวเชื่อม หันตามเมาส์/ช่องที่กำลังพิมพ์ — มีประกายไฟตอนกำลังเข้าสู่ระบบ */}
+        <RobotArm busy={submitting} />
+        {/* แถบพยากรณ์อากาศ 6 วัน (ข้อมูลจริง) — โหลดไม่ได้จะไม่แสดง */}
+        {wx && <ForecastStrip wx={wx} />}
+      </section>
 
-        {/* บัตร 3D จริง (Three.js) — โหลดเฉพาะเมื่อ use3D */}
-        {use3D && (
-          <div className="tl-stage3d">
-            <React.Suspense fallback={null}>
-              <BadgeScene typed={typed} submitting={submitting} pointer={pointer} onUnavailable={() => setUse3D(false)} />
-            </React.Suspense>
+      {/* ================= ฝั่งขวา: การ์ดเข้าสู่ระบบ ================= */}
+      <section className="lgn-side">
+        <div className="lgn-side-bg" aria-hidden="true"><i className="b1" /><i className="b2" /></div>
+        <div className="lgn-card">
+          <div className="lgn-card-sheen" aria-hidden="true" />
+          <div className="lgn-card-head lgn-step" style={{ '--d': '.55s' }}>
+            <span className="lgn-card-badge"><Ico d={I.shield} size={20} /></span>
+            <div>
+              <h2>เข้าสู่ระบบ</h2>
+              <p>กรุณากรอกข้อมูลเพื่อเข้าสู่ระบบ</p>
+            </div>
           </div>
-        )}
-      </div>
 
-      {/* ---------- Form ---------- */}
-      <div className="tl-form-side">
-        <div className="tl-card tl-rise" style={{ '--d': '.2s' }}>
-          <h2 className="tl-h2">เข้าสู่ระบบ</h2>
-          <p className="tl-sub">กรุณากรอกข้อมูลเพื่อเข้าสู่ระบบ</p>
-
-          <form onSubmit={handleSubmit} noValidate>
-            <div className="tl-field">
+          <form onSubmit={handleSubmit} noValidate aria-busy={submitting}>
+            <div className="lgn-field lgn-step" style={{ '--d': '.68s' }}>
               <label htmlFor="tl-username">Username</label>
-              <input
-                id="tl-username"
-                type="text"
-                value={username}
-                onChange={e => setUsername(e.target.value)}
-                placeholder="กรอกชื่อผู้ใช้"
-                autoComplete="username"
-                autoCapitalize="none"
-                required
-              />
+              <div className="lgn-input">
+                <span className="lgn-input-ico"><Ico d={I.user} /></span>
+                <input
+                  id="tl-username" type="text" value={username}
+                  onChange={e => setUsername(e.target.value)}
+                  placeholder="กรอกชื่อผู้ใช้" autoComplete="username" autoCapitalize="none" spellCheck={false}
+                  required disabled={submitting}
+                />
+              </div>
             </div>
 
-            <div className="tl-field">
+            <div className="lgn-field lgn-step" style={{ '--d': '.78s' }}>
               <label htmlFor="tl-password">Password</label>
-              <div className="tl-password-box">
+              <div className="lgn-input">
+                <span className="lgn-input-ico"><Ico d={I.lock} /></span>
                 <input
-                  id="tl-password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
+                  id="tl-password" type={showPassword ? 'text' : 'password'} value={password}
                   onChange={e => setPassword(e.target.value)}
-                  placeholder="กรอกรหัสผ่าน"
-                  autoComplete="current-password"
-                  required
+                  placeholder="กรอกรหัสผ่าน" autoComplete="current-password"
+                  required disabled={submitting}
                 />
-                <button
-                  type="button"
-                  className="tl-eye"
-                  onClick={() => setShowPassword(s => !s)}
-                  aria-label={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
-                >
-                  {showPassword ? 'ซ่อน' : 'แสดง'}
+                <button type="button" className="lgn-eye" onClick={() => setShowPassword(s => !s)}
+                  aria-label={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'} aria-pressed={showPassword} title={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}>
+                  <Ico d={showPassword ? I.eyeOff : I.eye} />
                 </button>
               </div>
             </div>
 
-            <div className="tl-row">
-              <label className="tl-remember">
+            <div className="lgn-opts lgn-step" style={{ '--d': '.88s' }}>
+              <label className="lgn-remember">
                 <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />
+                <span className="lgn-check" aria-hidden="true"><Ico d={I.check} size={13} /></span>
                 จำฉันไว้ในระบบ
               </label>
-              <a href="#" className="tl-forgot" onClick={(e) => { e.preventDefault(); setShowForgot(v => !v); }}>ลืมรหัสผ่าน?</a>
+              <button type="button" className="lgn-forgot" onClick={() => setShowForgot(v => !v)} aria-expanded={showForgot}>ลืมรหัสผ่าน?</button>
             </div>
-            {remember && <p className="tl-note">อยู่ในระบบ 30 วัน — อย่าเลือกบนเครื่องที่ใช้ร่วมกับผู้อื่น</p>}
+            {remember && <p className="lgn-note">อยู่ในระบบ 30 วัน — อย่าเลือกบนเครื่องที่ใช้ร่วมกับผู้อื่น</p>}
             {showForgot && (
-              <div className="tl-notice" role="status">
+              <div className="lgn-notice" role="status">
                 กรุณาติดต่อผู้ดูแลระบบเพื่อรีเซ็ตรหัสผ่าน แล้วเปลี่ยนรหัสใหม่ด้วยตัวเองที่หน้า "โปรไฟล์" หลังเข้าสู่ระบบ
               </div>
             )}
 
-            <button type="submit" className="tl-submit" disabled={submitting}>
-              {submitting ? <><span className="tl-spin" />กำลังตรวจสอบบัตร…</> : 'เข้าสู่ระบบ'}
+            <button type="submit" className="lgn-submit lgn-step" style={{ '--d': '1s' }} disabled={submitting}>
+              {submitting
+                ? <><span className="lgn-spin" aria-hidden="true" />กำลังเข้าสู่ระบบ…</>
+                : <>เข้าสู่ระบบ<Ico d={I.arrow} size={18} /></>}
             </button>
           </form>
 
           {/* โชว์เฉพาะตอนรัน npm run dev เท่านั้น — build จริงจะไม่มีกล่องนี้ */}
           {import.meta.env.DEV && (
-            <div className="tl-hint">
-              <div className="tl-hint-head">
-                บัญชีทดสอบ (dev เท่านั้น) <span>รหัสผ่าน: ******</span>
-              </div>
-              <div className="tl-hint-rows">
+            <div className="lgn-hint">
+              <div className="lgn-hint-head">บัญชีทดสอบ (dev เท่านั้น) <span>รหัสผ่าน: ******</span></div>
+              <div className="lgn-hint-rows">
                 <div><span>พนักงาน</span><b>New</b></div>
                 <div><span>ผู้อนุมัติ</span><b>jamees</b></div>
                 <div><span>ผู้ดูแลระบบ</span><b>supachai</b></div>
@@ -230,139 +219,217 @@ export default function Login() {
               </div>
             </div>
           )}
-
-          <p className="tl-copy">© 2026 TRISAK GROUP. All rights reserved.</p>
         </div>
-      </div>
+        <p className="lgn-copy lgn-step" style={{ '--d': '1.1s' }}>© 2026 TRISAK GROUP. All rights reserved.</p>
+      </section>
 
+      <style>{weatherCss + robotCss}</style>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap');
 
-        .tl-wrap, .tl-wrap * { box-sizing: border-box; }
-        .tl-wrap {
-          --b: #003D70; --bd: #002A50; --ink: #0E2A47;
-          --mx: 30%; --my: 30%; --px: 0; --py: 0;
-          min-height: 100dvh; width: 100%;
-          display: flex; flex-wrap: wrap; overflow-x: hidden;
-          font-family: 'IBM Plex Sans Thai', system-ui, sans-serif;
-          background: #F2F6FB;
+        .lgn-wrap, .lgn-wrap * { box-sizing: border-box; }
+        .lgn-wrap {
+          --navy: #063B68; --navy2: #042A4C; --blue: #075B9A; --sky: #EAF2FA; --bg: #F2F6FB;
+          --ink: #18324D; --muted: #8194A8; --line: #D6E3F0;
+          --px: 0; --py: 0; --mx: 50vw; --my: 50vh;
+          min-height: 100dvh; width: 100%; display: flex; overflow-x: hidden;
+          font-family: 'IBM Plex Sans Thai', system-ui, sans-serif; color: var(--ink); background: var(--bg);
+          animation: lgn-fade .7s ease both;
         }
 
-        /* ---------- Hero ---------- */
-        .tl-hero {
-          position: relative; flex: 1.25 1 520px; min-width: 320px; min-height: 320px;
-          background: var(--b); color: #fff; padding: 48px 52px; overflow: hidden;
-          display: flex; align-items: center;
+        /* ---------- Glass ---------- */
+        .lgn-glass {
+          background: linear-gradient(145deg, rgba(255,255,255,.16), rgba(255,255,255,.05));
+          border: 1px solid rgba(255,255,255,.22);
+          box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(255,255,255,.04), 0 18px 40px -18px rgba(0,10,30,.55);
+          -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%);
         }
-        .tl-slants i {
-          position: absolute; top: -10%; height: 120%; background: rgba(255,255,255,.05);
-          transform: skewX(-15deg) translateX(calc(var(--px) * -16px));
-          transition: transform .3s ease-out;
-        }
-        .tl-slants i:nth-child(1) { left: 46%; width: 70px; }
-        .tl-slants i:nth-child(2) { left: 62%; width: 140px; }
-        .tl-slants i:nth-child(3) { left: 86%; width: 50px; }
-        .tl-spot {
-          position: absolute; inset: 0; pointer-events: none;
-          background: radial-gradient(420px circle at var(--mx) var(--my), rgba(255,255,255,.12), transparent 65%);
-        }
-        .tl-hero-inner { position: relative; z-index: 2; max-width: 360px; }
-        .tl-logo { display: block; width: 210px; height: auto; margin-bottom: 52px; }
-        .tl-hello { font-weight: 600; font-size: 16px; }
-        .tl-date { font-size: 13px; opacity: .7; margin: 3px 0 26px; }
-        .tl-title { font-size: 30px; font-weight: 600; line-height: 1.25; margin: 0 0 12px; }
-        .tl-desc { font-size: 14.5px; line-height: 1.8; opacity: .82; margin: 0; }
 
-        /* ขนาดบัตร 3D: ปรับที่ clamp(ต่ำสุด, สัดส่วนของพื้นที่สีฟ้า, สูงสุด) — อยากให้ใหญ่ขึ้น/เล็กลงแก้ตรงนี้
-           ตำแหน่งสูง-ต่ำ: ตัวเลข 6vw ใน bottom = ยกบัตรขึ้นพ้นสายพาน (เพิ่มเลข = สูงขึ้น, ลดเลข = ต่ำลง) */
-        .tl-stage3d { position: absolute; right: 2%; bottom: calc(-5% + clamp(40px, 6vw, 130px)); width: clamp(400px, 50%, 600px); aspect-ratio: 520 / 660; z-index: 1; pointer-events: none; }
-
-        /* บัตรแบบเบา */
-        .tl-mini {
-          display: none; position: absolute; right: 22px; top: 28px; z-index: 1;
-          width: 66px; height: 90px; border-radius: 10px; background: #fff; overflow: hidden;
-          transform: rotate(7deg);
+        /* ================= HERO ================= */
+        .lgn-hero {
+          position: relative; flex: 0 0 56%; min-height: 100dvh; overflow: hidden; color: #fff;
+          background: radial-gradient(120% 90% at 0% 0%, #0A4E86 0%, var(--navy) 42%, var(--navy2) 100%);
+          display: grid; grid-template-columns: minmax(0, 340px) auto; justify-content: space-between; align-items: center; align-content: center; column-gap: 28px;
+          padding: 56px clamp(32px, 4vw, 64px);
         }
-        .tl-wrap:not(.has3d) .tl-mini { display: block; right: 56px; top: auto; bottom: 48px; width: 110px; height: 150px; border-radius: 14px; transform: rotate(-6deg); }
-        .tl-mini .c { position: absolute; left: 50%; top: 16%; width: 38%; aspect-ratio: 1; margin-left: -19%; border-radius: 50%; background: #0065B3; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 18px; }
-        .tl-mini i { position: absolute; left: 50%; height: 6%; border-radius: 4px; transform: translateX(-50%); }
-        .tl-mini .b1 { top: 64%; width: 62%; background: #9CC4E6; }
-        .tl-mini .b2 { top: 76%; width: 42%; background: #D5E6F5; }
-        .tl-mini .scan { position: absolute; left: 0; right: 0; height: 22%; top: -22%; background: rgba(0,101,179,.35); opacity: 0; }
-        .tl-mini.scanning .scan { opacity: 1; animation: tl-scan 1.4s linear infinite; }
-
-        /* ---------- Form side ---------- */
-        .tl-form-side { flex: 1 1 420px; min-width: 320px; display: flex; align-items: center; justify-content: center; padding: 48px 24px; }
-        .tl-card {
-          width: 100%; max-width: 390px; background: #fff;
-          border: 1px solid #DCE6F1; border-radius: 18px; padding: 38px 32px 28px;
-          box-shadow: 0 24px 60px -24px rgba(0,55,102,.28);
+        .lgn-aurora, .lgn-side-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+        .lgn-aurora i { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .55; will-change: transform; }
+        .lgn-aurora .a1 { width: 520px; height: 520px; left: -140px; top: -160px; background: #1E7FD0; animation: lgn-drift1 22s ease-in-out infinite alternate; }
+        .lgn-aurora .a2 { width: 460px; height: 460px; right: -120px; top: 18%; background: #12A5C9; opacity: .32; animation: lgn-drift2 26s ease-in-out infinite alternate; }
+        .lgn-aurora .a3 { width: 600px; height: 380px; left: 20%; bottom: -220px; background: #0B67B5; opacity: .45; animation: lgn-drift1 30s ease-in-out infinite alternate-reverse; }
+        .lgn-gridlines {
+          position: absolute; inset: 0; pointer-events: none; opacity: .5;
+          background-image: linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px);
+          background-size: 44px 44px;
+          -webkit-mask-image: radial-gradient(ellipse 80% 70% at 60% 45%, #000 30%, transparent 85%); mask-image: radial-gradient(ellipse 80% 70% at 60% 45%, #000 30%, transparent 85%);
         }
-        .tl-h2 { font-weight: 600; font-size: 25px; color: var(--ink); margin: 0 0 4px; }
-        .tl-sub { color: #5B6E85; font-size: 14px; margin: 0 0 26px; }
-        .tl-field { margin-bottom: 16px; }
-        .tl-field label { display: block; font-size: 13px; font-weight: 600; color: #2B3F57; margin-bottom: 6px; }
-        .tl-field input {
-          width: 100%; padding: 11px 14px; min-height: 46px; border: 1.5px solid #D5E1EE; border-radius: 10px;
-          font-size: 15px; font-family: inherit; color: var(--ink); background: #F8FAFD;
-          transition: border-color .15s ease, box-shadow .15s ease;
-        }
-        .tl-field input::placeholder { color: #9AABBD; }
-        .tl-field input:focus-visible { outline: none; border-color: var(--b); box-shadow: 0 0 0 3px rgba(0,80,143,.16); }
-        .tl-password-box { position: relative; }
-        .tl-password-box input { padding-right: 62px; }
-        .tl-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--b); font-size: 13px; font-weight: 600; padding: 10px; cursor: pointer; }
-        .tl-eye:focus-visible { outline: 2px solid var(--b); border-radius: 6px; }
-        .tl-row { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 20px; font-size: 13.5px; flex-wrap: wrap; gap: 8px; }
-        .tl-remember { display: flex; align-items: center; gap: 8px; color: #44566B; min-height: 32px; cursor: pointer; }
-        .tl-remember input { width: 18px; height: 18px; accent-color: var(--b); }
-        .tl-forgot { color: var(--b); font-weight: 600; text-decoration: none; padding: 6px 0; }
-        .tl-forgot:hover { text-decoration: underline; }
-        .tl-note { margin: -12px 0 16px; font-size: 12.5px; color: #9A6A00; }
-        .tl-notice { margin: -8px 0 16px; padding: 10px 12px; border-radius: 10px; background: #EAF3FB; border: 1px solid #BBD6EE; color: #0E3A63; font-size: 13px; line-height: 1.6; }
-        .tl-submit {
-          width: 100%; min-height: 48px; border: none; border-radius: 10px; background: var(--b); color: #fff;
-          font-weight: 600; font-size: 15.5px; font-family: inherit; cursor: pointer;
-          transition: background .15s ease, transform .12s ease, box-shadow .15s ease;
-        }
-        .tl-submit:hover { background: #00305a; box-shadow: 0 10px 24px -10px rgba(0,55,102,.6); }
-        .tl-submit:active { transform: translateY(1px); }
-        .tl-submit:disabled { opacity: .7; cursor: default; }
-        .tl-submit:focus-visible { outline: 2px solid var(--bd); outline-offset: 2px; }
+        .lgn-auto { position: absolute; inset: 0; opacity: .55; pointer-events: none; }
+        .lgn-auto .as-grid { display: none; }
+        .lgn-hero-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(4,42,76,.78) 0%, rgba(4,42,76,.35) 46%, transparent 70%); }
 
-        .tl-hint { margin-top: 22px; padding: 14px 16px; border-radius: 12px; background: #F2F6FB; border: 1px solid #DCE6F1; }
-        .tl-hint-head { font-weight: 600; font-size: 13px; color: var(--ink); margin-bottom: 8px; }
-        .tl-hint-head span { color: #7C8DA2; font-weight: 400; margin-left: 4px; }
-        .tl-hint-rows { display: grid; gap: 4px; }
-        .tl-hint-rows div { display: flex; justify-content: space-between; font-size: 12.5px; }
-        .tl-hint-rows span { color: #7C8DA2; }
-        .tl-hint-rows b { color: #2B3F57; font-weight: 600; }
-        .tl-copy { text-align: center; color: #9AABBD; font-size: 11.5px; margin: 20px 0 0; }
+        .lgn-hero-inner { position: relative; z-index: 3; min-width: 0; }
+        .lgn-logo { display: block; width: clamp(170px, 14vw, 220px); height: auto; margin-bottom: 40px; filter: drop-shadow(0 6px 18px rgba(0,0,0,.25)); }
+        .lgn-greet { display: inline-flex; align-items: center; gap: 12px; padding: 10px 16px 10px 14px; border-radius: 16px; margin-bottom: 28px; }
+        .lgn-greet-dot { width: 9px; height: 9px; border-radius: 50%; background: #5EE0A0; box-shadow: 0 0 0 4px rgba(94,224,160,.18); animation: lgn-pulse 2.4s ease-in-out infinite; flex: none; }
+        .lgn-hello { font-weight: 600; font-size: 15.5px; }
+        .lgn-date { font-size: 12.5px; opacity: .78; margin-top: 1px; white-space: nowrap; }
+        .lgn-time { font-variant-numeric: tabular-nums; font-weight: 600; opacity: 1; }
+        .lgn-title { font-size: clamp(32px, 3.2vw, 46px); font-weight: 700; line-height: 1.08; letter-spacing: -.5px; margin: 0 0 16px; }
+        .lgn-title span { background: linear-gradient(90deg, #9FD3FF, #E8F4FF 60%, #9FD3FF); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .lgn-desc { font-size: 14.5px; line-height: 1.85; color: rgba(255,255,255,.78); margin: 0 0 22px; }
+        .lgn-tags { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
+        .lgn-tags li { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 500;
+          background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); color: rgba(255,255,255,.9); }
 
-        /* ---------- Motion ---------- */
-        .tl-rise { opacity: 0; transform: translateY(14px); animation: tl-rise .6s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: var(--d, 0s); }
-        @keyframes tl-rise { to { opacity: 1; transform: none; } }
-        @keyframes tl-scan { from { top: -22%; } to { top: 100%; } }
-        .tl-spin { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: tl-spin .8s linear infinite; }
-        @keyframes tl-spin { to { transform: rotate(360deg); } }
+        /* ================= SIDE / CARD ================= */
+        .lgn-side { position: relative; flex: 1 1 46%; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px 28px 28px; overflow: hidden;
+          background: linear-gradient(160deg, #F7FAFE 0%, var(--bg) 45%, #E8F0F9 100%); }
+        .lgn-side-bg i { position: absolute; border-radius: 50%; filter: blur(60px); pointer-events: none; }
+        .lgn-side-bg .b1 { width: 380px; height: 380px; right: -90px; top: -80px; background: rgba(7,91,154,.20); animation: lgn-drift2 24s ease-in-out infinite alternate; }
+        .lgn-side-bg .b2 { width: 340px; height: 340px; left: -120px; bottom: -60px; background: rgba(18,165,201,.16); animation: lgn-drift1 28s ease-in-out infinite alternate; }
+
+        .lgn-card {
+          position: relative; z-index: 1; width: 100%; max-width: 420px; padding: 34px 32px 28px; border-radius: 24px; overflow: hidden;
+          background: linear-gradient(160deg, rgba(255,255,255,.82), rgba(255,255,255,.58));
+          border: 1px solid rgba(255,255,255,.9);
+          box-shadow: 0 0 0 1px rgba(150,180,210,.28), 0 30px 70px -30px rgba(6,59,104,.32), 0 8px 24px -12px rgba(6,59,104,.12), inset 0 1px 0 #fff;
+          -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%);
+          opacity: 0; transform: translateX(36px); animation: lgn-card .9s cubic-bezier(.16,.84,.24,1) .35s forwards;
+        }
+        .lgn-card-sheen { position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+          background: linear-gradient(115deg, transparent 38%, rgba(255,255,255,.75) 50%, transparent 62%); background-size: 250% 100%; background-position: 130% 0;
+          animation: lgn-glint 7s ease-in-out 1.6s infinite; mix-blend-mode: soft-light; }
+        .lgn-card-head { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
+        .lgn-card-badge { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; flex: none; color: #fff;
+          background: linear-gradient(145deg, var(--blue), var(--navy)); box-shadow: 0 10px 22px -10px rgba(6,59,104,.7), inset 0 1px 0 rgba(255,255,255,.3); }
+        .lgn-card-head h2 { margin: 0; font-size: 24px; font-weight: 700; color: var(--ink); letter-spacing: -.2px; }
+        .lgn-card-head p { margin: 2px 0 0; font-size: 13.5px; color: var(--muted); }
+
+        .lgn-field { margin-bottom: 16px; }
+        .lgn-field label { display: block; font-size: 13px; font-weight: 600; color: #2B4562; margin-bottom: 7px; }
+        .lgn-input { position: relative; display: flex; align-items: center; }
+        .lgn-input-ico { position: absolute; left: 14px; color: #8BA2BA; display: flex; pointer-events: none; transition: color .2s; }
+        .lgn-input input {
+          width: 100%; min-height: 50px; padding: 12px 14px 12px 44px; border-radius: 14px; font: inherit; font-size: 15px; color: var(--ink);
+          background: rgba(255,255,255,.72); border: 1.5px solid var(--line);
+          box-shadow: inset 0 1px 2px rgba(6,59,104,.05);
+          transition: border-color .2s, box-shadow .2s, background .2s;
+        }
+        .lgn-input input::placeholder { color: #A3B3C4; }
+        .lgn-input input:hover { border-color: #BCD0E4; }
+        .lgn-input input:focus { outline: none; background: #fff; border-color: var(--blue); box-shadow: 0 0 0 4px rgba(7,91,154,.12); }
+        .lgn-input:focus-within .lgn-input-ico { color: var(--blue); }
+        .lgn-input input:disabled { opacity: .75; }
+        .lgn-input input[type=password], .lgn-input input#tl-password { padding-right: 50px; }
+        .lgn-eye { position: absolute; right: 6px; width: 38px; height: 38px; border: none; border-radius: 10px; background: transparent; color: #7F96AE; cursor: pointer; display: grid; place-items: center; transition: background .15s, color .15s; }
+        .lgn-eye:hover { background: var(--sky); color: var(--blue); }
+        .lgn-eye:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+
+        .lgn-opts { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 2px 0 20px; font-size: 13.5px; }
+        .lgn-remember { position: relative; display: inline-flex; align-items: center; gap: 9px; color: #44596F; cursor: pointer; min-height: 36px; user-select: none; }
+        .lgn-remember input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+        .lgn-check { width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid #B9CCDF; background: rgba(255,255,255,.8); display: grid; place-items: center; color: transparent; transition: all .15s; }
+        .lgn-remember input:checked + .lgn-check { background: var(--blue); border-color: var(--blue); color: #fff; }
+        .lgn-remember input:focus-visible + .lgn-check { outline: 2px solid var(--blue); outline-offset: 2px; }
+        .lgn-forgot { background: none; border: none; padding: 8px 2px; font: inherit; font-weight: 600; color: var(--blue); cursor: pointer; }
+        .lgn-forgot:hover { text-decoration: underline; }
+        .lgn-forgot:focus-visible { outline: 2px solid var(--blue); border-radius: 6px; }
+        .lgn-note { margin: -12px 0 16px; font-size: 12.5px; color: #9A6A00; }
+        .lgn-notice { margin: -8px 0 18px; padding: 11px 13px; border-radius: 12px; background: rgba(234,242,250,.9); border: 1px solid #C6DAEE; color: #0E3A63; font-size: 13px; line-height: 1.65; animation: lgn-slideup .3s ease both; }
+
+        .lgn-submit {
+          position: relative; overflow: hidden; width: 100%; min-height: 52px; border: none; border-radius: 14px; cursor: pointer;
+          display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+          font: inherit; font-size: 15.5px; font-weight: 600; color: #fff;
+          background: linear-gradient(135deg, var(--blue) 0%, var(--navy) 100%);
+          box-shadow: 0 14px 28px -14px rgba(6,59,104,.75), inset 0 1px 0 rgba(255,255,255,.22);
+          transition: transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s, filter .2s;
+        }
+        .lgn-submit::after { content: ''; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.28) 50%, transparent 65%); transform: translateX(-120%); transition: transform .7s ease; }
+        .lgn-submit:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 18px 32px -14px rgba(6,59,104,.85), inset 0 1px 0 rgba(255,255,255,.22); filter: brightness(1.06); }
+        .lgn-submit:hover:not(:disabled)::after { transform: translateX(120%); }
+        .lgn-submit:active:not(:disabled) { transform: translateY(0); }
+        .lgn-submit:disabled { cursor: progress; filter: saturate(.8) brightness(.95); }
+        .lgn-submit:focus-visible { outline: 3px solid rgba(7,91,154,.35); outline-offset: 2px; }
+        .lgn-submit svg { transition: transform .2s; }
+        .lgn-submit:hover:not(:disabled) svg { transform: translateX(3px); }
+        .lgn-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; animation: lgn-spin .8s linear infinite; }
+
+        .lgn-hint { margin-top: 20px; padding: 13px 15px; border-radius: 14px; background: rgba(242,246,251,.8); border: 1px solid var(--line); }
+        .lgn-hint-head { font-weight: 600; font-size: 12.5px; margin-bottom: 7px; }
+        .lgn-hint-head span { color: var(--muted); font-weight: 400; margin-left: 4px; }
+        .lgn-hint-rows { display: grid; gap: 3px; font-size: 12.5px; }
+        .lgn-hint-rows div { display: flex; justify-content: space-between; }
+        .lgn-hint-rows span { color: var(--muted); }
+        .lgn-copy { position: relative; z-index: 1; margin: 22px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
+
+        /* ================= MOTION ================= */
+        .lgn-in { opacity: 0; transform: translateY(16px); animation: lgn-rise .8s cubic-bezier(.16,.84,.24,1) forwards; animation-delay: var(--d, 0s); }
+        .lgn-logo.lgn-in { transform: none; animation-name: lgn-fade; }
+        .lgn-step { opacity: 0; transform: translateY(10px); animation: lgn-rise .6s cubic-bezier(.16,.84,.24,1) forwards; animation-delay: var(--d, 0s); }
+        .lgn-pop { animation: lgn-pop 1s cubic-bezier(.16,.84,.24,1) .55s both; }
+        @keyframes lgn-fade { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes lgn-rise { to { opacity: 1; transform: none; } }
+        @keyframes lgn-card { to { opacity: 1; transform: none; } }
+        @keyframes lgn-pop { from { opacity: 0; scale: .92; } to { opacity: 1; scale: 1; } }
+        @keyframes lgn-slide { to { opacity: 1; transform: none; } }
+        @keyframes lgn-slideup { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+        @keyframes lgn-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -8px; } }
+        @keyframes lgn-drift1 { from { transform: translate(0, 0) scale(1); } to { transform: translate(60px, 40px) scale(1.12); } }
+        @keyframes lgn-drift2 { from { transform: translate(0, 0) scale(1.05); } to { transform: translate(-50px, 50px) scale(.95); } }
+        @keyframes lgn-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+        @keyframes lgn-run { from { transform: translateX(-100%); } to { transform: translateX(230%); } }
+        @keyframes lgn-sheen { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+        @keyframes lgn-glint { 0%, 70% { background-position: 130% 0; } 100% { background-position: -30% 0; } }
+        @keyframes lgn-spin { to { transform: rotate(360deg); } }
+
         @media (prefers-reduced-motion: reduce) {
-          .tl-wrap *, .tl-wrap *::before, .tl-wrap *::after { animation: none !important; transition: none !important; }
-          .tl-rise { opacity: 1; transform: none; }
+          .lgn-wrap, .lgn-wrap *, .lgn-wrap *::before, .lgn-wrap *::after { animation: none !important; transition: none !important; }
+          .lgn-in, .lgn-step, .lgn-card { opacity: 1 !important; transform: none !important; }
         }
 
-        /* ---------- Mobile ---------- */
-        @media (max-width: 860px) {
-          .tl-hero { flex-basis: 100%; min-height: 0; padding: calc(28px + env(safe-area-inset-top, 0px)) 24px 30px; }
-          .tl-logo { width: 150px; margin-bottom: 28px; }
-          .tl-date { margin-bottom: 0; }
-          .tl-title, .tl-desc { display: none; }
-          .tl-mini, .tl-wrap:not(.has3d) .tl-mini { display: block; right: 24px; top: 22px; bottom: auto; width: 62px; height: 84px; border-radius: 10px; transform: rotate(7deg); }
-          .tl-form-side { flex-basis: 100%; padding: 24px 16px calc(36px + env(safe-area-inset-bottom, 0px)); align-items: flex-start; }
-          .tl-card { box-shadow: none; border-color: transparent; padding: 8px 8px 0; background: transparent; }
-          .tl-hint { display: none; }
-          .tl-spot { display: none; }
+        /* ================= RESPONSIVE ================= */
+        /* แล็ปท็อปจอเล็ก: ย่อภาพประกอบ ให้ข้อความไม่ชน */
+        @media (max-width: 1360px) {
+          .lgn-hero { grid-template-columns: minmax(0, 320px) auto; column-gap: 22px; padding-left: 40px; padding-right: 36px; }
         }
-        @media (max-width: 360px) { .tl-hero { padding-left: 18px; padding-right: 18px; } }
+        /* แท็บเล็ตแนวนอน: ซ่อนภาพประกอบ เหลือข้อความแบรนด์ */
+        @media (max-width: 1180px) {
+          .lgn-hero { flex-basis: 50%; grid-template-columns: minmax(0, 440px); }
+          .lgn-hero-shade { background: linear-gradient(180deg, rgba(4,42,76,.2), rgba(4,42,76,.6)); }
+        }
+        /* จอเตี้ย (แล็ปท็อป 720–820px): ลดระยะ ให้แถบพยากรณ์อากาศอยู่ในจอเดียว */
+        @media (max-height: 820px) and (min-width: 1181px) {
+          .lgn-hero { padding-top: 26px; padding-bottom: 26px; }
+          .lgn-logo { width: 160px; margin-bottom: 18px; }
+          .lgn-greet { margin-bottom: 16px; padding: 8px 14px 8px 12px; }
+          .lgn-title { font-size: 34px; margin-bottom: 10px; }
+          .lgn-desc { font-size: 13.5px; line-height: 1.7; margin-bottom: 0; }
+          .lgn-tags { display: none; }
+          .lgn-date { font-size: 12px; }
+        }
+        /* มือถือ/แท็บเล็ตแนวตั้ง: เรียงบน-ล่าง หัวแบรนด์สั้น ๆ + การ์ดลอยทับขอบ */
+        @media (max-width: 820px) {
+          .lgn-wrap { flex-direction: column; }
+          .lgn-hero { flex: none; min-height: 0; padding: calc(28px + env(safe-area-inset-top, 0px)) 20px 74px; display: block; }
+          .lgn-auto { opacity: .35; }
+          .lgn-logo { width: 150px; margin-bottom: 22px; }
+          .lgn-greet { margin-bottom: 0; padding: 8px 14px 8px 12px; border-radius: 14px; }
+          .lgn-title, .lgn-desc, .lgn-tags { display: none; }
+          .lgn-side { flex: 1; justify-content: flex-start; padding: 0 16px calc(28px + env(safe-area-inset-bottom, 0px)); margin-top: -50px; overflow: visible; background: transparent; }
+          .lgn-side-bg { display: none; }
+          .lgn-wrap { background: linear-gradient(180deg, var(--bg), #E9F1F9); }
+          .lgn-card { max-width: 520px; padding: 26px 20px 22px; border-radius: 22px; transform: translateY(24px); background: rgba(255,255,255,.88); }
+          .lgn-card-head { margin-bottom: 20px; }
+          .lgn-card-head h2 { font-size: 22px; }
+          .lgn-input input { min-height: 52px; font-size: 16px; } /* 16px กัน iOS ซูมเข้าเวลาแตะช่อง */
+          .lgn-hint { display: none; }
+        }
+        @media (max-width: 360px) {
+          .lgn-hero { padding-left: 16px; padding-right: 16px; }
+          .lgn-card { padding: 22px 16px 18px; }
+          .lgn-date { font-size: 11.5px; }
+        }
       `}</style>
     </div>
   );

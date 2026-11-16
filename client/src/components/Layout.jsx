@@ -5,6 +5,7 @@ import { useAuth } from '../lib/AuthContext';
 import { ROLE_TH, canAccessVisit } from '../lib/api';
 import { getPinnedAdminTools } from '../lib/pinnedTools';
 import NotificationBell from './NotificationBell';
+import ThemeToggle from './ThemeToggle';
 import AnnouncementGate from './AnnouncementPopup';
 import { usePageContent } from '../lib/PageContentContext';
 
@@ -304,6 +305,7 @@ export default function Layout({ title, children }) {
             <h1>{pageTitle}</h1>
           </div>
           <div className="topbar-right">
+            <ThemeToggle />
             <NotificationBell />
             <Link to="/profile" className="topbar-avatar" aria-label="โปรไฟล์ของฉัน">
               <img src={me.avatar_url || '/img/avatar1.png'} alt="" onError={(e) => { e.target.style.visibility = 'hidden'; }} />

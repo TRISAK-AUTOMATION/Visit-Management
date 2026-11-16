@@ -49,6 +49,7 @@ require('./utils/dbMaintenance').ensureIndexes(require('./db/database'));
 // แจ้งเตือนแบบทันที (Server-Sent Events) — หน้าเว็บเปิดค้างไว้ รับสัญญาณเมื่อมีแจ้งเตือนใหม่ (ดู utils/realtime.js)
 app.get('/api/events', require('./routes/middleware').requireAuth, require('./utils/realtime').subscribe);
 app.use('/api/auth', require('./routes/auth'));
+app.use('/api/public/weather', require('./routes/weather')); // สภาพอากาศหน้า Login (สาธารณะ, แคช 30 นาที)
 app.use('/api/dashboard', require('./routes/dashboard'));
 app.use('/api/visit-requests', require('./routes/visitRequests'));
 app.use('/api/customers', require('./routes/customers'));
