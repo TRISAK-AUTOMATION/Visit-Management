@@ -10,6 +10,7 @@ import LeavePaperForm from '../components/LeavePaperForm';
 import { useNoteDialog } from '../components/NoteDialog';
 import { useLeaveQuota, QuotaStrip } from '../components/LeaveQuota';
 import { confirmDialog } from '../lib/ConfirmContext';
+import AttachmentPreview from '../components/AttachmentPreview';
 
 const STATUS_TH = { draft: 'ฉบับร่าง', pending: 'รออนุมัติ', revision: 'รอแก้ไข', approved: 'อนุมัติแล้ว', rejected: 'ไม่อนุมัติ', cancelled: 'ยกเลิกแล้ว' };
 const TABS = [{ f: 'all', label: 'ทั้งหมด' }, { f: 'draft', label: 'ฉบับร่าง' }, { f: 'pending', label: 'รออนุมัติ' }, { f: 'revision', label: 'รอแก้ไข' }, { f: 'approved', label: 'อนุมัติแล้ว' }, { f: 'rejected', label: 'ไม่อนุมัติ' }];
@@ -167,7 +168,7 @@ export default function MyLeave() {
             <div className="modal-head"><h3>รายละเอียดคำขอลา #{detail.request.code}</h3><button className="modal-close" onClick={() => setDetail(null)}>×</button></div>
             <div className="modal-body">
               <LeavePaperForm r={detail.request} paper={detail.paper} />
-              {detail.request.attachment && <p><a href={detail.request.attachment} download>ดาวน์โหลดเอกสารแนบ</a></p>}
+              <AttachmentPreview src={detail.request.attachment} name={`เอกสารแนบ-${detail.request.code}`} />
               <p><b>สถานะ:</b> <span className={`badge ${detail.request.status}`}>{STATUS_TH[detail.request.status]}</span></p>
               {detail.request.status === 'approved' && <p><a className="btn btn-outline btn-sm" href={`/api/leave-requests/${detail.request.id}/pdf`} target="_blank" rel="noreferrer">เปิด/พิมพ์ใบลา PDF</a></p>}
               {detail.request.approval_note && <p><b>ความเห็นผู้อนุมัติ:</b> {detail.request.approval_note}</p>}

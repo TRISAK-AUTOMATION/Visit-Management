@@ -11,7 +11,9 @@ const NAVY = '1B2A4A';
 const ROYAL = '2F5BFF';
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
+// nowBangkok = YYYY-MM-DD HH:mm (ใช้ตั้งชื่อไฟล์) ; nowBangkokText = DD/MM/YYYY HH:mm (ใช้แสดงในเอกสาร ให้ตรงกับวันที่จุดอื่น)
 const nowBangkok = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
+const nowBangkokText = () => { const s = nowBangkok(); return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)} ${s.slice(11, 16)}`; };
 const dmy = (s) => (ISO.test(s || '') ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : s || '');
 const num1 = (v) => (Number.isInteger(Number(v)) ? String(Number(v)) : (Math.round(Number(v) * 10) / 10).toFixed(1));
 
@@ -58,7 +60,8 @@ async function buildXlsx({ title, columns, rows, meta, totals }) {
       else if (c.type === 'number') values[c.key] = Number(v);
       else values[c.key] = safeCell(v);
     });
-    ws.addRow(values);
+    const added = ws.addRow(values);
+    if (r._total) added.eachCell((cell) => { cell.font = { bold: true }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE3E9F7' } }; });
   });
 
   columns.forEach((c, i) => {
@@ -122,7 +125,7 @@ function buildPdf({ title, columns, rows, meta, totals }) {
     doc.rect(0, 0, pageW, 46).fill('#' + NAVY);
     doc.fillColor('#ffffff').font('bold').fontSize(15).text(title, M, 10, { width: tableW - 150, lineBreak: false });
     doc.font('regular').fontSize(8.5).fillColor('#c9d6ff').text('TRISAK Management', M, 29, { width: tableW, lineBreak: false });
-    doc.font('regular').fontSize(8.5).fillColor('#ffffff').text(`สร้างเมื่อ ${nowBangkok()}`, M, 16, { width: tableW, align: 'right', lineBreak: false });
+    doc.font('regular').fontSize(8.5).fillColor('#ffffff').text(`สร้างเมื่อ ${nowBangkokText()}`, M, 16, { width: tableW, align: 'right', lineBreak: false });
     let y = 56;
     doc.fillColor('#333333').font('regular').fontSize(8.5);
     meta.filter(([, v]) => v).forEach(([k, v]) => {
@@ -156,8 +159,9 @@ function buildPdf({ title, columns, rows, meta, totals }) {
         y = 28;
         drawHeader();
       }
-      if (idx % 2 === 1) doc.rect(M, y, tableW, rh).fill('#f3f6fc');
-      doc.fillColor('#1f2937').font('regular').fontSize(fs);
+      if (r._total) doc.rect(M, y, tableW, rh).fill('#e3e9f7');
+      else if (idx % 2 === 1) doc.rect(M, y, tableW, rh).fill('#f3f6fc');
+      doc.fillColor('#1f2937').font(r._total ? 'bold' : 'regular').fontSize(fs);
       let x = M;
       texts.forEach((t, i) => {
         doc.text(t, x + pad, y + pad, { width: widths[i] - pad * 2, align: columns[i].type === 'number' ? 'right' : 'left' });
@@ -183,10 +187,10 @@ function buildPdf({ title, columns, rows, meta, totals }) {
       doc.page.margins.bottom = 0;
       doc.font('regular').fontSize(8).fillColor('#6b7280');
       doc.text(`หน้า ${i + 1} / ${range.count}`, M, pageH - 22, { width: tableW, align: 'right', lineBreak: false });
-      doc.text(`${title} · ${rows.length} รายการ`, M, pageH - 22, { width: tableW / 2, align: 'left', lineBreak: false });
+      doc.text(`${title} · ${rows.filter((r) => !r._total).length} รายการ`, M, pageH - 22, { width: tableW / 2, align: 'left', lineBreak: false });
     }
     doc.end();
   });
 }
 
-module.exports = { buildXlsx, buildPdf, nowBangkok, dmy, safeCell };
+module.exports = { buildXlsx, buildPdf, nowBangkok, nowBangkokText, dmy, safeCell };

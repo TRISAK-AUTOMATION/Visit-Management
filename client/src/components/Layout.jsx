@@ -14,6 +14,7 @@ export const ADMIN_TOOLS = [
   { href: '/admin-users', icon: '\uD83D\uDEE1', label: 'จัดการผู้ใช้งาน', desc: 'เพิ่ม/แก้ไข/ลบผู้ใช้ และกำหนดสิทธิ์' },
   { href: '/admin-leave-balances', icon: '\uD83C\uDF34', label: 'จัดการสิทธิ์วันลา', desc: 'ปรับโควตาวันลาแต่ละประเภทรายบุคคล' },
   { href: '/admin-profile-permissions', icon: '\uD83C\uDFC5', label: 'มอบสิทธิ์ผู้ประเมิน', desc: 'ให้ใครประเมิน/แก้โปรไฟล์คนอื่นได้เป็นพิเศษ' },
+  { href: '/admin-kpi', icon: '📋', label: 'แบบประเมิน KPI', desc: 'หัวข้อประเมินแต่ละแผนก และรอบการประเมิน' },
   { href: '/admin-form-builder', icon: '\uD83E\uDDF1', label: 'Form Builder', desc: 'เพิ่ม/ลบ/แก้ไข Field ในฟอร์ม Visit' },
   { href: '/admin-brands', icon: '\uD83C\uDFF7', label: 'Brand Master', desc: 'จัดการรายการยี่ห้อในฟอร์ม Visit' },
   { href: '/admin-page-content', icon: '\uD83D\uDCC4', label: 'จัดการหน้า/หัวข้อ', desc: 'แก้ข้อความหัวข้อของแต่ละหน้าเว็บ' },

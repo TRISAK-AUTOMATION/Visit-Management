@@ -2,6 +2,7 @@
 import React, { createContext, useContext, useRef, useState } from 'react';
 import { fmtDate, fmtDateTime } from '../../lib/api';
 import { WorkflowTimeline } from '../RequestModal';
+import AttachmentPreview from '../AttachmentPreview';
 
 const SECS = [
   { id: 's1', no: 1, title: 'Request Detail', th: 'รายละเอียดการเข้าพบลูกค้า', nav: 'Request Detail' },
@@ -27,7 +28,7 @@ const cfValue = (f) => {
   if (f.field_type === 'checkbox') return v === 'true' ? 'ใช่' : 'ไม่ใช่';
   if (f.field_type === 'date') return fmtDate(v);
   if (f.field_type === 'datetime') return fmtDateTime(v);
-  if (f.field_type === 'file') return <a href={v} download>ดาวน์โหลดไฟล์แนบ</a>;
+  if (f.field_type === 'file') return <AttachmentPreview src={v} name={f.label || 'ไฟล์แนบ'} compact />;
   return v;
 };
 

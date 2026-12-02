@@ -16,6 +16,12 @@ function ensureKpi(userId) {
   return db.prepare('SELECT * FROM employee_kpi WHERE user_id = ?').get(userId);
 }
 
+// แก้คะแนน/เช็คลิสต์ KPI ได้เฉพาะพนักงานที่ยัง Active — คนที่ Inactive (ลาออก/พ้นสภาพ) เก็บผลเดิมไว้ดูย้อนหลังอย่างเดียว
+function canEditKpi(editorId, targetId) {
+  const t = db.prepare('SELECT is_active FROM users WHERE id = ?').get(targetId);
+  return !!(t && t.is_active) && canEditProfile(editorId, targetId);
+}
+
 // ใครดูโปรไฟล์/คะแนนของใครได้บ้าง: ตัวเอง, Admin, คนที่แก้ไขให้ได้ (canEditProfile) ดูได้หมด
 function canView(req, targetId) {
   if (Number(req.session.userId) === Number(targetId)) return true;
@@ -51,13 +57,13 @@ router.get('/:userId', requireAuth, (req, res) => {
     kpi: { ...kpi, overall_score: overall },
     checklist,
     auto_stats: { leave_count: leaveCount, visit_success: visitSuccess, ot_success: otSuccess },
-    can_edit: canEditProfile(req.session.userId, targetId)
+    can_edit: canEditKpi(req.session.userId, targetId)
   });
 });
 
 router.put('/:userId', requireAuth, (req, res) => {
   const targetId = req.params.userId;
-  if (!canEditProfile(req.session.userId, targetId)) return res.status(403).json({ error: 'คุณไม่มีสิทธิ์แก้ไขคะแนนของคนนี้' });
+  if (!canEditKpi(req.session.userId, targetId)) return res.status(403).json({ error: 'คุณไม่มีสิทธิ์แก้ไขคะแนนของคนนี้ (หรือพนักงานเป็น Inactive แล้ว)' });
 
   const { attendance_score, performance_score, responsibility_score, teamwork_score, discipline_score,
     late_count, absent_count, pending_tasks, work_status } = req.body;
@@ -82,7 +88,7 @@ router.put('/:userId', requireAuth, (req, res) => {
 
 router.post('/:userId/checklist', requireAuth, (req, res) => {
   const targetId = req.params.userId;
-  if (!canEditProfile(req.session.userId, targetId)) return res.status(403).json({ error: 'คุณไม่มีสิทธิ์แก้ไขข้อมูลนี้' });
+  if (!canEditKpi(req.session.userId, targetId)) return res.status(403).json({ error: 'คุณไม่มีสิทธิ์แก้ไขข้อมูลนี้ (หรือพนักงานเป็น Inactive แล้ว)' });
   const { category, label } = req.body;
   if (!CATEGORIES.includes(category)) return res.status(400).json({ error: 'หมวด KPI ไม่ถูกต้อง' });
   if (typeof label !== 'string' || !label.trim()) return res.status(400).json({ error: 'กรุณาระบุข้อความเช็คลิสต์' });
@@ -98,7 +104,7 @@ router.put('/checklist/:itemId', requireAuth, (req, res) => {
   const item = db.prepare('SELECT * FROM employee_kpi_checklist WHERE id = ?').get(req.params.itemId);
   if (!item) return res.status(404).json({ error: 'ไม่พบรายการ' });
   // ติ๊กเช็คลิสต์/แก้ข้อความได้เฉพาะคนที่มีสิทธิ์แก้ไขโปรไฟล์คนนี้เท่านั้น (เจ้าของโปรไฟล์ดูอย่างเดียว แก้เองไม่ได้)
-  if (!canEditProfile(req.session.userId, item.user_id)) {
+  if (!canEditKpi(req.session.userId, item.user_id)) {
     return res.status(403).json({ error: 'คุณไม่มีสิทธิ์แก้ไขข้อมูลนี้' });
   }
   const { is_checked, label } = req.body;
@@ -115,7 +121,7 @@ router.put('/checklist/:itemId', requireAuth, (req, res) => {
 router.delete('/checklist/:itemId', requireAuth, (req, res) => {
   const item = db.prepare('SELECT * FROM employee_kpi_checklist WHERE id = ?').get(req.params.itemId);
   if (!item) return res.status(404).json({ error: 'ไม่พบรายการ' });
-  if (!canEditProfile(req.session.userId, item.user_id)) return res.status(403).json({ error: 'คุณไม่มีสิทธิ์แก้ไขข้อมูลนี้' });
+  if (!canEditKpi(req.session.userId, item.user_id)) return res.status(403).json({ error: 'คุณไม่มีสิทธิ์แก้ไขข้อมูลนี้' });
   db.prepare('DELETE FROM employee_kpi_checklist WHERE id = ?').run(req.params.itemId);
   res.json({ ok: true });
 });
@@ -169,9 +175,19 @@ router.delete('/permissions/:id', requireAuth, (req, res) => {
 router.get('/team/mine', requireAuth, (req, res) => {
   // ไม่ล็อกด้วย role ตายตัว เพราะ Admin อาจมอบสิทธิ์พิเศษให้พนักงาน role Employee ก็ได้ (เช่น ให้ HR แก้ได้ทุกคน)
   // canEditProfile ด้านล่างเป็นตัวกรองสิทธิ์จริงอยู่แล้ว คนที่ไม่มีสิทธิ์อะไรเลยจะได้ทีมว่างเปล่า ไม่รั่วข้อมูล
-  const all = db.prepare(`SELECT id, full_name, position, department, avatar_url, is_active FROM users WHERE id != ? ORDER BY full_name`).all(req.session.userId);
-  const mine = all.filter(u => canEditProfile(req.session.userId, u.id));
-  res.json({ team: mine });
+  // แนบคะแนน KPI ล่าสุด (เฉลี่ย 5 หมวด) + วันที่ประเมิน — ยังไม่เคยประเมิน (updated_by ว่าง) = kpi_score null
+  // คะแนน = ผลประเมินของ "รอบที่เปิดอยู่" (ระบบใหม่) / ยังไม่ประเมินในรอบนี้ = null + แนบคะแนนรอบล่าสุดก่อนหน้าไว้ดูประกอบ
+  const round = require('../utils/kpiEval').currentRound();
+  const all = db.prepare(`
+    SELECT u.id, u.full_name, u.position, u.department, u.avatar_url, u.is_active,
+           e.total_score AS kpi_score, e.updated_at AS kpi_updated_at,
+           (SELECT p.total_score FROM kpi_evaluations p JOIN kpi_rounds pr ON pr.id = p.round_id
+             WHERE p.user_id = u.id AND p.round_id != COALESCE(?, -1) ORDER BY pr.end_date DESC LIMIT 1) AS prev_score
+    FROM users u LEFT JOIN kpi_evaluations e ON e.user_id = u.id AND e.round_id = ?
+    WHERE u.id != ? ORDER BY u.full_name`).all(round ? round.id : null, round ? round.id : -1, req.session.userId);
+  const mine = all.filter(u => canEditProfile(req.session.userId, u.id))
+    .map(u => ({ ...u, kpi_score: u.kpi_score === null ? null : Math.round(u.kpi_score), prev_score: u.prev_score === null ? null : Math.round(u.prev_score) }));
+  res.json({ team: mine, round });
 });
 
 module.exports = router;

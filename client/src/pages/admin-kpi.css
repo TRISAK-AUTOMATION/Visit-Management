@@ -1,0 +1,32 @@
+/* หน้า "แบบประเมิน KPI" (pages/AdminKpi.jsx) */
+@import './my-team.css';
+.ak-tabs{display:flex;gap:6px;margin-bottom:14px;}
+.ak-layout{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;align-items:start;}
+.ak-side{padding:10px;display:flex;flex-direction:column;gap:2px;}
+.ak-side-title{font-size:11.5px;color:var(--text-400);padding:10px 10px 4px;border-top:1px solid var(--border);margin-top:6px;}
+.ak-scope{all:unset;box-sizing:border-box;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 10px;border-radius:9px;font-size:13.5px;color:var(--text-900);}
+.ak-scope:hover{background:#f3f6fc;}
+.ak-scope.on{background:var(--navy-800);color:#fff;}
+.ak-scope em{font-style:normal;font-size:11.5px;background:#eef1f7;color:var(--text-600);border-radius:99px;padding:0 8px;}
+.ak-scope.on em{background:rgba(255,255,255,.18);color:#fff;}
+.ak-scope small{font-size:11px;color:var(--text-400);}
+.ak-scope.on small{color:rgba(255,255,255,.75);}
+.ak-scope:focus-visible{outline:2px solid var(--blue-500);}
+.ak-help{margin:-4px 0 12px;font-size:12.5px;color:var(--text-600);}
+.ak-list{list-style:none;margin:0;padding:0;}
+.ak-list li{display:grid;grid-template-columns:minmax(0,1fr) 56px auto;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--border);}
+.ak-list li>div{display:flex;flex-direction:column;min-width:0;}
+.ak-list b{font-size:14px;font-weight:600;}
+.ak-list small{font-size:12px;color:var(--text-400);}
+.ak-readonly li{opacity:.7;}
+.ak-readonly li:first-child{border-top:none;}
+.ak-pct{font-size:13px;font-weight:600;color:var(--text-600);text-align:right;}
+.ak-actions{display:flex;gap:4px;}
+.ak-add{margin-top:12px;}
+.ak-form{margin-top:12px;padding:14px;border:1px solid var(--border);border-radius:12px;background:#fafbfe;}
+.ak-weight input{max-width:120px;}
+.ak-round-form{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;align-items:end;}
+.ak-round-form .form-actions{grid-column:1/-1;}
+.ak-warn{margin:10px 0 0;font-size:12.5px;color:#b26a00;}
+.ak-note{margin:12px 0 0;font-size:12px;color:var(--text-400);}
+@media (max-width:860px){.ak-layout{grid-template-columns:1fr;}.ak-round-form{grid-template-columns:1fr;}.ak-list li{grid-template-columns:minmax(0,1fr) 48px;}.ak-actions{grid-column:1/-1;}}

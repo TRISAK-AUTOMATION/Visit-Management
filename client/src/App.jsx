@@ -1,7 +1,7 @@
 // client/src/App.jsx
 import React from 'react';
 import GlobalLoading from './components/GlobalLoading';
-import { Routes, Route, Navigate, useParams } from 'react-router-dom';
+import { Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom';
 import { useAuth } from './lib/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import { canAccessVisit } from './lib/api';
@@ -24,13 +24,16 @@ import ReportHub from './pages/ReportHub';
 import ReportList from './pages/ReportList';
 import ReportSummary from './pages/ReportSummary';
 import ReportEmployee from './pages/ReportEmployee';
+import ReportBreakdown from './pages/ReportBreakdown';
 import Notifications from './pages/Notifications';
 import Settings from './pages/Settings';
 import Profile from './pages/Profile';
 import AdminUsers from './pages/AdminUsers';
 import MyTeam from './pages/MyTeam';
 import TeamMemberProfile from './pages/TeamMemberProfile';
+import KpiReport from './pages/KpiReport';
 import AdminProfilePermissions from './pages/AdminProfilePermissions';
+import AdminKpi from './pages/AdminKpi';
 import AdminFormBuilder from './pages/AdminFormBuilder';
 import AdminPageContent from './pages/AdminPageContent';
 import AdminSystemLogs from './pages/AdminSystemLogs';
@@ -42,6 +45,18 @@ import AdminAnnouncements from './pages/AdminAnnouncements';
 import AdminApprovalTemplates from './pages/AdminApprovalTemplates';
 
 // Employee Summary: เฉพาะ Approver/Admin (Backend ตรวจสิทธิ์ซ้ำอีกชั้น)
+// Visit Report: แท็บรายการ (เดิม) / สรุปตามบริษัท / สรุปตามพนักงาน อยู่ที่ /report/visit แยกด้วย ?view=
+function VisitReportRoute() {
+  const view = new URLSearchParams(useLocation().search).get('view');
+  if (view === 'company' || view === 'employee') return <ReportBreakdown />;
+  return <ReportList key="visit" type="visit" />;
+}
+// ลิงก์เก่า /report/breakdown -> แท็บสรุปใน Visit Report
+function BreakdownRedirect() {
+  const by = new URLSearchParams(useLocation().search).get('by');
+  return <Navigate to={`/report/visit?view=${by === 'employee' ? 'employee' : 'company'}`} replace />;
+}
+
 function ReportSummaryGuard() {
   const { me } = useAuth();
   if (me && me.role !== 'Approver' && me.role !== 'Admin') return <Navigate to={`/report/employee/${me.id}`} replace />;
@@ -76,9 +91,10 @@ export default function App() {
       <Route path="/approve-ot" element={<ProtectedRoute check={(me) => me.role === 'Approver' || me.role === 'Admin' || me.can_approve}><ApproveOT /></ProtectedRoute>} />
       <Route path="/admin-leave-balances" element={<ProtectedRoute roles={['Admin']}><AdminLeaveBalances /></ProtectedRoute>} />
       <Route path="/report" element={<ProtectedRoute><ReportHub /></ProtectedRoute>} />
-      <Route path="/report/visit" element={<ProtectedRoute><ReportList key="visit" type="visit" /></ProtectedRoute>} />
+      <Route path="/report/visit" element={<ProtectedRoute><VisitReportRoute /></ProtectedRoute>} />
       <Route path="/report/ot" element={<ProtectedRoute><ReportList key="ot" type="ot" /></ProtectedRoute>} />
       <Route path="/report/leave" element={<ProtectedRoute><ReportList key="leave" type="leave" /></ProtectedRoute>} />
+      <Route path="/report/breakdown" element={<BreakdownRedirect />} />
       <Route path="/report/summary" element={<ProtectedRoute><ReportSummaryGuard /></ProtectedRoute>} />
       <Route path="/report/employee/:id" element={<ProtectedRoute><ReportEmployeeGuard /></ProtectedRoute>} />
       <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
@@ -86,7 +102,9 @@ export default function App() {
       <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
       <Route path="/admin-users" element={<ProtectedRoute roles={['Admin']}><AdminUsers /></ProtectedRoute>} />
       <Route path="/my-team" element={<ProtectedRoute check={(me) => me.can_evaluate}><MyTeam /></ProtectedRoute>} />
+      <Route path="/kpi-report" element={<ProtectedRoute check={(me) => me.can_evaluate}><KpiReport /></ProtectedRoute>} />
       <Route path="/team/:id" element={<ProtectedRoute check={(me) => me.can_evaluate}><TeamMemberProfile /></ProtectedRoute>} />
+      <Route path="/admin-kpi" element={<ProtectedRoute roles={['Admin']}><AdminKpi /></ProtectedRoute>} />
       <Route path="/admin-profile-permissions" element={<ProtectedRoute roles={['Admin']}><AdminProfilePermissions /></ProtectedRoute>} />
       <Route path="/admin-form-builder" element={<ProtectedRoute roles={['Admin']}><AdminFormBuilder /></ProtectedRoute>} />
       <Route path="/admin-page-content" element={<ProtectedRoute roles={['Admin']}><AdminPageContent /></ProtectedRoute>} />

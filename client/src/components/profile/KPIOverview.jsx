@@ -1,12 +1,12 @@
 import React from 'react';
 import { fmtDateTime } from '../../lib/api';
 
-export default function KPIOverview({ kpi, onOpen }) {
+export default function KPIOverview({ kpi, roundName, onOpen }) {
   return (
     <section className="pd-card" aria-label="KPI">
       <div className="pd-card-head"><h3>KPI ภาพรวม</h3></div>
       {!kpi ? (
-        <div className="pd-empty">ยังไม่มีผลประเมิน KPI</div>
+        <div className="pd-empty">ยังไม่ได้ประเมิน KPI{roundName ? ` ในรอบ ${roundName}` : ''}</div>
       ) : (
         <>
           <div className="pd-kpi-top">

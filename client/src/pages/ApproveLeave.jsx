@@ -12,6 +12,7 @@ import { WaitBanner, WaitChip, usePendingSplit } from '../components/WaitTurn';
 import { QuotaLine } from '../components/LeaveQuota';
 import { useNoteDialog } from '../components/NoteDialog';
 import { confirmDialog } from '../lib/ConfirmContext';
+import AttachmentPreview from '../components/AttachmentPreview';
 
 const TABS = [{ f: 'pending', label: 'รออนุมัติ' }, { f: 'approved', label: 'อนุมัติแล้ว' }, { f: 'rejected', label: 'ไม่อนุมัติ' }, { f: 'revision', label: 'ส่งกลับแก้ไข' }];
 
@@ -199,7 +200,7 @@ const subtitleOf = (id) => { const r = rows.find(x => x.id === id) || (detail &&
                 </div>
               )}
               <LeavePaperForm r={detail.request} paper={detail.paper} />
-              {detail.request.attachment && <p><a href={detail.request.attachment} download>ดาวน์โหลดเอกสารแนบ</a></p>}
+              <AttachmentPreview src={detail.request.attachment} name={`เอกสารแนบ-${detail.request.code}`} />
               <hr style={{ border: 'none', borderTop: '1px solid var(--border)', margin: '14px 0' }} />
               <b>ขั้นตอนการอนุมัติ</b>
               <WorkflowTimeline workflow={detail.workflow} />

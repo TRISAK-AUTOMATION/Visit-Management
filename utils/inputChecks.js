@@ -1,4 +1,5 @@
 // utils/inputChecks.js — ตัวตรวจข้อมูลที่ใช้ร่วมกันของใบลา/OT: วันที่จริง, ช่วงวันที่สมเหตุผล, เวลา, ความยาว, ช่วงเวลาซ้ำซ้อน
+const { toThaiDate } = require('./dateFormat');
 const DAY = 86400000;
 const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '').trim()); if (!m) return null; const h = +m[1], mi = +m[2]; return h > 23 || mi > 59 ? null : h * 60 + mi; };
 
@@ -73,7 +74,7 @@ function leaveOverlapError(db, userId, row, excludeId) {
     const oMulti = (o.date_to || o.date_from) !== o.date_from;
     let clash = true;
     if (!mineMulti && !oMulti) { const a = leaveSpan(row), c = leaveSpan(o); clash = a[0] < c[1] && c[0] < a[1]; }
-    if (clash) return `ช่วงเวลาที่ลาทับกับคำขอลา #${o.code} (${o.date_from}${o.date_to && o.date_to !== o.date_from ? ' ถึง ' + o.date_to : ''}) ที่${o.status === 'approved' ? 'อนุมัติแล้ว' : 'รออนุมัติอยู่'}`;
+    if (clash) return `ช่วงเวลาที่ลาทับกับคำขอลา #${o.code} (${toThaiDate(o.date_from)}${o.date_to && o.date_to !== o.date_from ? ' ถึง ' + toThaiDate(o.date_to) : ''}) ที่${o.status === 'approved' ? 'อนุมัติแล้ว' : 'รออนุมัติอยู่'}`;
   }
   return null;
 }

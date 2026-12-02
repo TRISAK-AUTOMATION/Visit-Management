@@ -33,7 +33,7 @@ export default function ReportHubCards({ period, baseDelay = 0 }) {
   const cards = [
     {
       key: 'visit', to: '/report/visit', tone: 'blue', icon: 'car', title: 'Visit Report',
-      th: 'รายงานการออกพบลูกค้า', desc: 'ดูข้อมูลลูกค้าที่พนักงานออกพบ ตามช่วงวันที่และรายละเอียดต่างๆ',
+      th: 'รายงานการออกพบลูกค้า', desc: 'ดูรายการ Visit และสรุปยอด Visit / Service / Project ตามบริษัทหรือตามพนักงาน',
       stat: data ? data.visit.total : null, unit: 'ครั้ง', sub: data ? `${data.visit.companies} บริษัท · ${data.visit.employees} คน` : ''
     },
     {

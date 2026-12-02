@@ -1,0 +1,55 @@
+/* หน้า "ทีมของฉัน" (pages/MyTeam.jsx) — การ์ดขาว เส้นบาง สีเฉพาะคะแนน */
+.mt-toolbar{padding:14px 16px;margin-bottom:16px;display:flex;flex-direction:column;gap:12px;}
+.mt-tabs{display:flex;flex-wrap:wrap;gap:6px;}
+.mt-tab{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:99px;border:1px solid var(--border);background:var(--card);color:var(--text-600);font-size:13px;font-weight:500;}
+.mt-tab span{font-size:11.5px;color:var(--text-400);background:#f1f3f8;border-radius:99px;padding:0 7px;line-height:18px;}
+.mt-tab:hover{border-color:#c9d4ea;color:var(--text-900);}
+.mt-tab.on{background:var(--navy-800);border-color:var(--navy-800);color:#fff;}
+.mt-tab.on span{background:rgba(255,255,255,.18);color:#fff;}
+.mt-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.mt-search{flex:1 1 240px;max-width:360px;padding:9px 12px;border:1px solid var(--border);border-radius:9px;font:inherit;font-size:13.5px;background:var(--card);color:var(--text-900);}
+.mt-search:focus{outline:2px solid #c6d3ff;border-color:var(--blue-500);}
+.mt-progress{margin-left:auto;font-size:13px;color:var(--text-600);}
+.mt-progress b{color:var(--text-900);}
+
+.mt-group{margin-bottom:16px;overflow:hidden;}
+.mt-group-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:14px 18px;border-bottom:1px solid var(--border);}
+.mt-group-head h3{margin:0;font-size:15px;font-weight:600;}
+.mt-meta{font-size:12.5px;color:var(--text-400);}
+.mt-avg{margin-left:auto;font-size:12.5px;color:var(--text-600);}
+.mt-avg b{font-size:15px;color:var(--text-900);}
+
+.mt-list{list-style:none;margin:0;padding:0;}
+.mt-row{display:grid;grid-template-columns:36px minmax(0,1.6fr) minmax(130px,1fr) 120px 104px;align-items:center;gap:14px;padding:11px 18px;border-top:1px solid var(--border);}
+.mt-row:first-child{border-top:none;}
+.mt-row:hover{background:#f8faff;}
+.mt-avatar{width:36px;height:36px;border-radius:50%;object-fit:cover;}
+.mt-avatar-ph{display:flex;align-items:center;justify-content:center;background:#eef2fb;color:var(--navy-800);font-size:12px;font-weight:600;}
+.mt-who{min-width:0;display:flex;flex-direction:column;}
+.mt-who b{font-size:13.5px;font-weight:600;color:var(--text-900);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.mt-who span{font-size:12px;color:var(--text-400);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.mt-kpi{display:flex;align-items:center;gap:10px;}
+.mt-score{font-size:15px;font-weight:700;min-width:58px;}
+.mt-score small{font-size:11px;font-weight:400;color:var(--text-400);}
+.mt-score.good{color:#188a51;}.mt-score.mid{color:#b26a00;}.mt-score.low{color:#c23a33;}
+.mt-bar{flex:1;height:5px;background:#eef0f5;border-radius:99px;overflow:hidden;max-width:90px;}
+.mt-bar i{display:block;height:100%;border-radius:99px;}
+.mt-bar i.good{background:#22a565;}.mt-bar i.mid{background:#e3a008;}.mt-bar i.low{background:#e0524b;}
+.mt-none{font-size:12px;color:var(--text-400);background:#f3f5f9;border-radius:99px;padding:2px 10px;}
+.mt-date{font-size:11.5px;color:var(--text-400);line-height:1.4;}
+.mt-row .btn{justify-content:center;}
+
+.mt-inactive-toggle{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:flex;justify-content:space-between;align-items:center;padding:14px 18px;font-size:13.5px;color:var(--text-600);}
+.mt-inactive-toggle small{color:var(--text-400);}
+.mt-inactive-toggle:focus-visible{outline:2px solid var(--blue-500);outline-offset:-2px;}
+.mt-inactive .mt-list{border-top:1px solid var(--border);}
+
+@media (max-width:860px){
+  .mt-row{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"av who btn" "av kpi kpi";row-gap:6px;}
+  .mt-row .mt-avatar{grid-area:av;align-self:start;}
+  .mt-who{grid-area:who;}
+  .mt-kpi{grid-area:kpi;}
+  .mt-row .btn{grid-area:btn;}
+  .mt-date{display:none;}
+  .mt-progress{margin-left:0;}
+}

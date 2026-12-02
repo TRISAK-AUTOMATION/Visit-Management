@@ -16,11 +16,6 @@ function bangkokParts() {
   return { today: `${p.year}-${p.month}-${p.day}`, year: p.year };
 }
 
-const KPI_CATS = [
-  ['attendance_score', 'การมาทำงาน'], ['performance_score', 'ผลงาน'], ['responsibility_score', 'ความรับผิดชอบ'],
-  ['teamwork_score', 'การทำงานเป็นทีม'], ['discipline_score', 'ระเบียบวินัย']
-];
-
 router.get('/', requireAuth, (req, res) => {
   const uid = req.session.userId;
   const u = db.prepare('SELECT id, username, full_name, email, phone, position, department, role, avatar_url, is_active, start_date FROM users WHERE id = ?').get(uid);
@@ -73,14 +68,17 @@ router.get('/', requireAuth, (req, res) => {
   }));
 
   // ===== KPI (อ่านอย่างเดียว ไม่สร้างแถวใหม่) =====
-  const k = db.prepare('SELECT * FROM employee_kpi WHERE user_id = ?').get(uid);
+  // ใช้เฉพาะผลจากระบบประเมินใหม่ (หัวข้อตามแผนก + รอบประเมิน) ผลรอบล่าสุด / ยังไม่มี = null (การ์ดขึ้น "ยังไม่ได้ประเมิน")
+  // ข้อมูลระบบเก่า (employee_kpi: 5 หมวดเหมือนกันทุกคน) ไม่นำมาแสดงแล้ว แต่ยังเก็บไว้ในฐานข้อมูล ไม่ได้ลบ
+  const KE = require('../utils/kpiEval');
+  const ev = KE.latestEvaluation(uid);
+  const curRound = KE.currentRound();
   let kpi = null;
-  if (k) {
-    const cats = KPI_CATS.map(([key, label]) => ({ key, label, score: k[key] || 0 }));
-    const all0 = cats.every(c => c.score === 0);
-    kpi = all0 ? null : {
-      overall: Math.round(cats.reduce((s, c) => s + c.score, 0) / cats.length),
-      categories: cats, work_status: k.work_status, updated_at: k.updated_at
+  if (ev) {
+    kpi = {
+      overall: Math.round(ev.total_score),
+      categories: ev.items.map((it, i) => ({ key: `t${it.topic_id || i}`, label: it.topic_name, score: it.rating * 20 })),
+      work_status: `${require('../utils/kpiEval').scoreLabel(ev.total_score)} · ${ev.round_name}`, updated_at: ev.updated_at
     };
   }
 
@@ -101,7 +99,7 @@ router.get('/', requireAuth, (req, res) => {
       days: sum.total_days_used, hours: sum.total_hours_used,
       counts: { vacation: sum.by_type['ลาพักร้อน'].cnt, personal: sum.by_type['ลากิจ'].cnt, sick: sum.by_type['ลาป่วย'].cnt }
     },
-    kpi, recent: rows
+    kpi, kpi_round: curRound ? curRound.name : null, recent: rows
   });
 });
 

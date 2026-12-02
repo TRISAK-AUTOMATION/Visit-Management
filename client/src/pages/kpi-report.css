@@ -1,0 +1,29 @@
+/* client/src/pages/kpi-report.css - รายงาน KPI ย้อนหลัง (ใช้คลาส rx-* ของรายงานเป็นหลัก) */
+.kr-filters{display:grid;grid-template-columns:repeat(3,minmax(150px,1fr)) minmax(200px,1.4fr) auto;gap:14px;padding:18px;align-items:end;margin-top:16px;}
+.kr-exports{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
+.kr-tip{font-size:12px;}
+.kr-table{min-width:640px;}
+.kr-table th small.kr-open{display:block;font-size:10.5px;font-weight:600;color:#2f7a4b;}
+.kr-sub{display:block;font-size:11.5px;color:var(--text-500,#8a94a6);}
+.kr-tag{display:inline-block;margin-left:6px;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:99px;background:#eef0f4;color:#6b7280;vertical-align:1px;}
+.kr-inactive td{opacity:.75;}
+.kr-none{color:#b6bdcb;}
+.kr-score{display:inline-block;min-width:44px;padding:4px 8px;border-radius:8px;font-weight:700;font-variant-numeric:tabular-nums;text-decoration:none;}
+.kr-score.good{background:#e6f6ee;color:#137a46;}
+.kr-score.mid{background:#fff6e0;color:#996300;}
+.kr-score.low{background:#fdecec;color:#c53030;}
+a.kr-score:hover{filter:brightness(.95);text-decoration:underline;}
+.kr-score.plain{background:none;padding:0;min-width:0;}
+.kr-trend{font-weight:700;font-size:13px;white-space:nowrap;}
+.kr-trend.up{color:#137a46;}
+.kr-trend.down{color:#c53030;}
+.kr-trend.flat{color:#8a94a6;}
+.kr-table tfoot td{background:#eef2fa;font-weight:700;border-top:2px solid #c9d3ea;padding:10px;}
+.kr-count{display:block;font-size:10.5px;font-weight:500;color:var(--text-500,#8a94a6);}
+@media(max-width:980px){
+  .kr-filters{grid-template-columns:1fr 1fr;}
+  .kr-exports{grid-column:1/-1;justify-content:flex-start;}
+}
+@media(max-width:560px){ .kr-filters{grid-template-columns:1fr;} }
+.kr-toggle{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--text-600);cursor:pointer;margin-left:auto;margin-right:16px;}
+.kr-toggle input{width:16px;height:16px;margin:0;accent-color:var(--blue-600);}

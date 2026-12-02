@@ -1,14 +1,19 @@
 // client/src/pages/Login.jsx — หน้าเข้าสู่ระบบ (Liquid Glass + Industrial)
 // ใช้ระบบเดิมทั้งหมด: login(username, password, remember) จาก AuthContext · redirect กลับหน้าที่ตั้งใจเข้า · แจ้งเตือนผ่าน toast
-// ปรับเฉพาะหน้าตา: ฝั่งซ้ายแบรนด์ + แขนกลหันตามเมาส์ (SVG ล้วน ไม่โหลด WebGL) + พยากรณ์อากาศ · ฝั่งขวาการ์ด Login แบบกระจกฝ้า
+// ปรับเฉพาะหน้าตา: ฝั่งซ้ายแบรนด์ + การ์ดจุดเด่นของระบบ · ฝั่งขวาการ์ด Login แบบกระจกฝ้า
 import React, { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/AuthContext';
 import { useToast } from '../lib/ToastContext';
 import logoWhite from '../assets/trisak-logo-white.png';
-import AutomationScene from '../components/AutomationScene';
-import { useLoginWeather, ForecastStrip, WeatherInline, weatherCss } from '../components/LoginWeather';
-import RobotArm, { robotCss } from '../components/RobotArm';
+
+// จุดเด่นของระบบ (ฝั่งซ้าย)
+const FEATURES = [
+  { icon: 'car', title: 'Visit', desc: 'ขอออกนอกสถานที่ / พบลูกค้า' },
+  { icon: 'sun', title: 'การลา', desc: 'ลาพักร้อน ลากิจ ลาป่วย' },
+  { icon: 'clock', title: 'OT', desc: 'ขอทำงานล่วงเวลา' },
+  { icon: 'shield', title: 'อนุมัติออนไลน์', desc: 'ติดตามสถานะได้ทันที' }
+];
 
 function greetingFor(d) {
   const h = d.getHours();
@@ -52,7 +57,6 @@ export default function Login() {
   const [now, setNow] = useState(() => new Date());
   const wrapRef = useRef(null);
   const busyRef = useRef(false); // กันกดซ้ำ/กด Enter รัวระหว่างกำลังเข้าสู่ระบบ
-  const wx = useLoginWeather(); // สภาพอากาศจริง (null = ยังโหลดไม่ได้ -> ใช้ภาพประกอบเดิม)
 
   // นาฬิกาจริงจากเครื่อง อัปเดตทุกวินาที
   useEffect(() => {
@@ -105,21 +109,18 @@ export default function Login() {
     <div className="lgn-wrap" ref={wrapRef}>
       {/* ================= ฝั่งซ้าย: แบรนด์ + ภาพประกอบ ================= */}
       <section className="lgn-hero" aria-label="TRISAK Management System">
-        <div className="lgn-aurora" aria-hidden="true"><i className="a1" /><i className="a2" /><i className="a3" /></div>
-        <div className="lgn-gridlines" aria-hidden="true" />
-        <div className="lgn-auto"><AutomationScene /></div>
-        <div className="lgn-hero-shade" aria-hidden="true" />
+        {/* พื้นหลังเรียบ: แสงนุ่มนิ่ง ๆ + เส้นโค้งบาง ๆ (ไม่มีภาพประกอบ/แอนิเมชันวนซ้ำ) */}
+        <div className="lgn-aurora" aria-hidden="true"><i className="a1" /><i className="a2" /></div>
+        <svg className="lgn-lines" aria-hidden="true" viewBox="0 0 800 800" preserveAspectRatio="xMaxYMax slice">
+          <circle cx="800" cy="800" r="300" /><circle cx="800" cy="800" r="420" /><circle cx="800" cy="800" r="540" /><circle cx="800" cy="800" r="660" />
+        </svg>
 
         <div className="lgn-hero-inner">
           <img className="lgn-logo lgn-in" style={{ '--d': '.15s' }} src={logoWhite} alt="TRISAK GROUP" />
 
-          <div className="lgn-greet lgn-glass lgn-in" style={{ '--d': '.3s' }}>
-            <span className="lgn-greet-dot" aria-hidden="true" />
-            <div>
-              <div className="lgn-hello">{greetingFor(now)}</div>
-              <div className="lgn-date">{dateText} · <time className="lgn-time">{timeText}</time> น.</div>
-              {wx && <WeatherInline wx={wx} />}
-            </div>
+          <div className="lgn-greet lgn-in" style={{ '--d': '.3s' }}>
+            <span className="lgn-hello">{greetingFor(now)}</span>
+            <span className="lgn-date">{dateText} · <time className="lgn-time">{timeText}</time> น.</span>
           </div>
 
           <h1 className="lgn-title lgn-in" style={{ '--d': '.42s' }}>Management<br /><span>System</span></h1>
@@ -127,18 +128,15 @@ export default function Login() {
             ระบบบริหารจัดการคำขอออกนอกสถานที่ การลา และ OT ตั้งแต่การสร้างคำขอ
             อนุมัติผ่านออนไลน์ ไปจนถึงติดตามผลและออกรายงาน
           </p>
-          <ul className="lgn-tags lgn-in" style={{ '--d': '.62s' }}>
-            <li><Ico d={I.car} size={15} />Visit</li>
-            <li><Ico d={I.sun} size={15} />การลา</li>
-            <li><Ico d={I.clock} size={15} />OT</li>
-            <li><Ico d={I.shield} size={15} />อนุมัติออนไลน์</li>
+          <ul className="lgn-feats">
+            {FEATURES.map((f, i) => (
+              <li key={f.title} className="lgn-feat lgn-in" style={{ '--d': `${0.62 + i * 0.06}s` }}>
+                <span className="lgn-feat-ico"><Ico d={I[f.icon]} size={17} /></span>
+                <span><b>{f.title}</b><small>{f.desc}</small></span>
+              </li>
+            ))}
           </ul>
         </div>
-
-        {/* แขนกลหัวเชื่อม หันตามเมาส์/ช่องที่กำลังพิมพ์ — มีประกายไฟตอนกำลังเข้าสู่ระบบ */}
-        <RobotArm busy={submitting} />
-        {/* แถบพยากรณ์อากาศ 6 วัน (ข้อมูลจริง) — โหลดไม่ได้จะไม่แสดง */}
-        {wx && <ForecastStrip wx={wx} />}
       </section>
 
       {/* ================= ฝั่งขวา: การ์ดเข้าสู่ระบบ ================= */}
@@ -223,9 +221,7 @@ export default function Login() {
         <p className="lgn-copy lgn-step" style={{ '--d': '1.1s' }}>© 2026 TRISAK GROUP. All rights reserved.</p>
       </section>
 
-      <style>{weatherCss + robotCss}</style>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap');
 
         .lgn-wrap, .lgn-wrap * { box-sizing: border-box; }
         .lgn-wrap {
@@ -249,37 +245,29 @@ export default function Login() {
         .lgn-hero {
           position: relative; flex: 0 0 56%; min-height: 100dvh; overflow: hidden; color: #fff;
           background: radial-gradient(120% 90% at 0% 0%, #0A4E86 0%, var(--navy) 42%, var(--navy2) 100%);
-          display: grid; grid-template-columns: minmax(0, 340px) auto; justify-content: space-between; align-items: center; align-content: center; column-gap: 28px;
-          padding: 56px clamp(32px, 4vw, 64px);
+          display: flex; align-items: center; justify-content: center;
+          padding: 56px clamp(40px, 5vw, 96px);
         }
         .lgn-aurora, .lgn-side-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-        .lgn-aurora i { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .55; will-change: transform; }
-        .lgn-aurora .a1 { width: 520px; height: 520px; left: -140px; top: -160px; background: #1E7FD0; animation: lgn-drift1 22s ease-in-out infinite alternate; }
-        .lgn-aurora .a2 { width: 460px; height: 460px; right: -120px; top: 18%; background: #12A5C9; opacity: .32; animation: lgn-drift2 26s ease-in-out infinite alternate; }
-        .lgn-aurora .a3 { width: 600px; height: 380px; left: 20%; bottom: -220px; background: #0B67B5; opacity: .45; animation: lgn-drift1 30s ease-in-out infinite alternate-reverse; }
-        .lgn-gridlines {
-          position: absolute; inset: 0; pointer-events: none; opacity: .5;
-          background-image: linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px);
-          background-size: 44px 44px;
-          -webkit-mask-image: radial-gradient(ellipse 80% 70% at 60% 45%, #000 30%, transparent 85%); mask-image: radial-gradient(ellipse 80% 70% at 60% 45%, #000 30%, transparent 85%);
-        }
-        .lgn-auto { position: absolute; inset: 0; opacity: .55; pointer-events: none; }
-        .lgn-auto .as-grid { display: none; }
-        .lgn-hero-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(4,42,76,.78) 0%, rgba(4,42,76,.35) 46%, transparent 70%); }
+        .lgn-aurora i { position: absolute; border-radius: 50%; filter: blur(90px); }
+        .lgn-aurora .a1 { width: 560px; height: 560px; left: -180px; top: -200px; background: #1A6FB8; opacity: .35; }
+        .lgn-aurora .a2 { width: 520px; height: 520px; right: -160px; bottom: -200px; background: #0E5C9E; opacity: .4; }
+        .lgn-lines { position: absolute; right: 0; bottom: 0; width: 70%; height: 80%; pointer-events: none; fill: none; stroke: rgba(255,255,255,.06); stroke-width: 1; }
 
-        .lgn-hero-inner { position: relative; z-index: 3; min-width: 0; }
+        .lgn-hero-inner { position: relative; z-index: 3; min-width: 0; width: 100%; max-width: 580px; }
         .lgn-logo { display: block; width: clamp(170px, 14vw, 220px); height: auto; margin-bottom: 40px; filter: drop-shadow(0 6px 18px rgba(0,0,0,.25)); }
-        .lgn-greet { display: inline-flex; align-items: center; gap: 12px; padding: 10px 16px 10px 14px; border-radius: 16px; margin-bottom: 28px; }
-        .lgn-greet-dot { width: 9px; height: 9px; border-radius: 50%; background: #5EE0A0; box-shadow: 0 0 0 4px rgba(94,224,160,.18); animation: lgn-pulse 2.4s ease-in-out infinite; flex: none; }
-        .lgn-hello { font-weight: 600; font-size: 15.5px; }
-        .lgn-date { font-size: 12.5px; opacity: .78; margin-top: 1px; white-space: nowrap; }
-        .lgn-time { font-variant-numeric: tabular-nums; font-weight: 600; opacity: 1; }
-        .lgn-title { font-size: clamp(32px, 3.2vw, 46px); font-weight: 700; line-height: 1.08; letter-spacing: -.5px; margin: 0 0 16px; }
-        .lgn-title span { background: linear-gradient(90deg, #9FD3FF, #E8F4FF 60%, #9FD3FF); -webkit-background-clip: text; background-clip: text; color: transparent; }
-        .lgn-desc { font-size: 14.5px; line-height: 1.85; color: rgba(255,255,255,.78); margin: 0 0 22px; }
-        .lgn-tags { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
-        .lgn-tags li { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 500;
-          background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); color: rgba(255,255,255,.9); }
+        .lgn-greet { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding-left: 14px; border-left: 2px solid rgba(159,201,238,.55); margin-bottom: 26px; }
+        .lgn-hello { font-weight: 600; font-size: 15px; }
+        .lgn-date { font-size: 13px; color: rgba(255,255,255,.65); white-space: nowrap; }
+        .lgn-time { font-variant-numeric: tabular-nums; color: rgba(255,255,255,.85); }
+        .lgn-title { font-size: clamp(36px, 3.6vw, 52px); font-weight: 700; line-height: 1.1; letter-spacing: -.5px; margin: 0 0 18px; }
+        .lgn-title span { color: #9FC9EE; }
+        .lgn-desc { font-size: 15px; line-height: 1.85; color: rgba(255,255,255,.78); margin: 0 0 32px; max-width: 480px; }
+        .lgn-feats { list-style: none; display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; margin: 0; padding: 0; border-top: 1px solid rgba(255,255,255,.12); }
+        .lgn-feat { display: flex; align-items: flex-start; gap: 12px; padding: 16px 0; border-bottom: 1px solid rgba(255,255,255,.12); }
+        .lgn-feat-ico { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; flex: none; color: #9FC9EE; background: rgba(159,201,238,.1); margin-top: 1px; }
+        .lgn-feat b { display: block; font-size: 14px; font-weight: 600; }
+        .lgn-feat small { display: block; font-size: 12.5px; color: rgba(255,255,255,.6); margin-top: 2px; }
 
         /* ================= SIDE / CARD ================= */
         .lgn-side { position: relative; flex: 1 1 46%; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px 28px 28px; overflow: hidden;
@@ -389,33 +377,30 @@ export default function Login() {
         }
 
         /* ================= RESPONSIVE ================= */
-        /* แล็ปท็อปจอเล็ก: ย่อภาพประกอบ ให้ข้อความไม่ชน */
-        @media (max-width: 1360px) {
-          .lgn-hero { grid-template-columns: minmax(0, 320px) auto; column-gap: 22px; padding-left: 40px; padding-right: 36px; }
-        }
-        /* แท็บเล็ตแนวนอน: ซ่อนภาพประกอบ เหลือข้อความแบรนด์ */
+        /* แท็บเล็ตแนวนอน: แบ่งครึ่งจอ */
         @media (max-width: 1180px) {
-          .lgn-hero { flex-basis: 50%; grid-template-columns: minmax(0, 440px); }
-          .lgn-hero-shade { background: linear-gradient(180deg, rgba(4,42,76,.2), rgba(4,42,76,.6)); }
+          .lgn-hero { flex-basis: 50%; padding-left: 40px; padding-right: 36px; }
+          .lgn-feat { padding: 12px 0; }
+          .lgn-feat small { display: none; }
         }
-        /* จอเตี้ย (แล็ปท็อป 720–820px): ลดระยะ ให้แถบพยากรณ์อากาศอยู่ในจอเดียว */
+        /* จอเตี้ย (แล็ปท็อป 720–820px): ลดระยะ ให้เนื้อหาอยู่ในจอเดียว */
         @media (max-height: 820px) and (min-width: 1181px) {
           .lgn-hero { padding-top: 26px; padding-bottom: 26px; }
           .lgn-logo { width: 160px; margin-bottom: 18px; }
-          .lgn-greet { margin-bottom: 16px; padding: 8px 14px 8px 12px; }
+          .lgn-greet { margin-bottom: 16px; padding-left: 12px; }
           .lgn-title { font-size: 34px; margin-bottom: 10px; }
-          .lgn-desc { font-size: 13.5px; line-height: 1.7; margin-bottom: 0; }
-          .lgn-tags { display: none; }
+          .lgn-desc { font-size: 13.5px; line-height: 1.7; margin-bottom: 18px; }
+          .lgn-feat { padding: 10px 0; }
+          .lgn-feat small { display: none; }
           .lgn-date { font-size: 12px; }
         }
         /* มือถือ/แท็บเล็ตแนวตั้ง: เรียงบน-ล่าง หัวแบรนด์สั้น ๆ + การ์ดลอยทับขอบ */
         @media (max-width: 820px) {
           .lgn-wrap { flex-direction: column; }
           .lgn-hero { flex: none; min-height: 0; padding: calc(28px + env(safe-area-inset-top, 0px)) 20px 74px; display: block; }
-          .lgn-auto { opacity: .35; }
           .lgn-logo { width: 150px; margin-bottom: 22px; }
-          .lgn-greet { margin-bottom: 0; padding: 8px 14px 8px 12px; border-radius: 14px; }
-          .lgn-title, .lgn-desc, .lgn-tags { display: none; }
+          .lgn-greet { margin-bottom: 0; }
+          .lgn-title, .lgn-desc, .lgn-feats { display: none; }
           .lgn-side { flex: 1; justify-content: flex-start; padding: 0 16px calc(28px + env(safe-area-inset-bottom, 0px)); margin-top: -50px; overflow: visible; background: transparent; }
           .lgn-side-bg { display: none; }
           .lgn-wrap { background: linear-gradient(180deg, var(--bg), #E9F1F9); }

@@ -23,7 +23,7 @@ export function useNoteDialog() {
 
   const askNote = useCallback((action, opts = {}) => new Promise((resolve) => {
     resolver.current = resolve;
-    setText(''); setErr('');
+    setText(opts.defaultValue ? String(opts.defaultValue) : ''); setErr(''); // defaultValue = เติมค่าเดิมไว้ให้ (เช่น เปลี่ยนชื่อ)
     setCfg({ ...(PRESETS[action] || PRESETS.approve), ...opts });
   }), []);
 

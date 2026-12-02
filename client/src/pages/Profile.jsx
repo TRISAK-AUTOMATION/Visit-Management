@@ -13,7 +13,8 @@ import RecentRequests from '../components/profile/RecentRequests';
 import QuickActions from '../components/profile/QuickActions';
 import SignatureCard from '../components/profile/SignatureCard';
 import Modal from '../components/profile/Modal';
-import KpiPanel from '../components/KpiPanel';
+import KpiEvaluation from '../components/KpiEvaluation';
+import EmployeeInfoCard from '../components/EmployeeInfoCard';
 import '../components/profile/profile.css';
 import Loading from '../components/Loading';
 
@@ -36,6 +37,7 @@ export default function Profile() {
     <Layout title="โปรไฟล์ของฉัน">
       <div className="pd">
         <ProfileHeader user={user} kpi={data ? data.kpi : null} onOpenKpi={() => setModal('kpi')} onEdit={() => setModal('edit')} onPassword={() => setModal('password')} />
+        <EmployeeInfoCard userId={me.id} />
         {error && <div className="pd-card pd-error" role="alert">{error} <button type="button" className="btn btn-ghost btn-sm" onClick={load}>ลองใหม่</button></div>}
         {!data && !error && <div className="pd-card pd-empty"><Loading /></div>}
         {data && (
@@ -48,7 +50,7 @@ export default function Profile() {
               </div>
               <div className="pd-col">
                 <QuickActions canVisit={canVisit} canSettings={me.role === 'Admin'} />
-                <KPIOverview kpi={data.kpi} onOpen={() => setModal('kpi')} />
+                <KPIOverview kpi={data.kpi} roundName={data.kpi_round} onOpen={() => setModal('kpi')} />
                 <SignatureCard />
               </div>
             </div>
@@ -56,7 +58,7 @@ export default function Profile() {
         )}
       </div>
       {modal === 'edit' && <EditProfileModal me={me} setMe={setMe} onClose={() => setModal(null)} onSaved={load} />}
-      {modal === 'kpi' && <Modal title="รายละเอียด KPI" onClose={() => setModal(null)} width={900} labelId="pd-kpi-title"><KpiPanel userId={me.id} showHeader={false} showLeave={false} /></Modal>}
+      {modal === 'kpi' && <Modal title="รายละเอียด KPI" onClose={() => setModal(null)} width={900} labelId="pd-kpi-title"><KpiEvaluation userId={me.id} /></Modal>}
       {modal === 'password' && <PasswordModal onClose={() => setModal(null)} />}
     </Layout>
   );

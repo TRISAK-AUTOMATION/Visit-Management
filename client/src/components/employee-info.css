@@ -1,0 +1,25 @@
+/* ข้อมูลพนักงาน (components/EmployeeInfoCard.jsx) — ใช้โทนเดียวกับการ์ดอื่นในหน้าโปรไฟล์ */
+.emp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;}
+.emp-sec{border:1px solid var(--border);border-radius:12px;padding:14px 16px;min-width:0;}
+.emp-sec h4{margin:0 0 10px;font-size:13.5px;font-weight:600;color:var(--text-900);}
+.emp-sec h4 span{display:block;font-size:11px;font-weight:400;color:var(--text-400);margin-top:1px;}
+.emp-sec dl{margin:0;display:grid;gap:8px;}
+.emp-row{display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px;font-size:13px;align-items:baseline;}
+.emp-row dt{color:var(--text-600);}
+.emp-row dd{margin:0;color:var(--text-900);font-weight:500;overflow-wrap:anywhere;}
+.emp-hint{display:block;font-size:11px;font-weight:400;color:var(--text-400);margin-top:2px;}
+.emp-flag{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:22px;padding:0 8px;border-radius:6px;font-size:12px;font-weight:700;}
+.emp-flag.n{background:#e8f6ee;color:#188a51;}
+.emp-flag.y{background:#fff3da;color:#b26a00;}
+.emp-status{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:10px;}
+.emp-status b{font-size:18px;display:flex;align-items:center;gap:8px;}
+.emp-status b::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor;}
+.emp-status span{font-size:12.5px;color:var(--text-600);}
+.emp-status.on{background:#eaf7f0;color:#188a51;}
+.emp-status.off{background:#f3f4f7;color:#6b7280;}
+.emp-jd{grid-column:1/-1;}
+.emp-jd-text{margin:0;font-size:13.5px;line-height:1.75;white-space:pre-line;color:var(--text-900);}
+.emp-jd-sub{margin:12px 0 4px;padding-top:10px;border-top:1px dashed var(--border);font-size:12px;font-weight:600;color:var(--text-600);}
+@media (max-width:1100px){.emp-grid{grid-template-columns:1fr 1fr;}}
+@media (max-width:640px){.emp-grid{grid-template-columns:1fr;}.emp-row{grid-template-columns:100px minmax(0,1fr);}}
+.emp-addr{white-space:pre-line;font-weight:400;line-height:1.55;}

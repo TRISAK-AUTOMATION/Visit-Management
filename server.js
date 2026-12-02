@@ -43,6 +43,7 @@ app.use(session({
 // ---------- เตรียมฐานข้อมูล: เพิ่ม index ที่ยังไม่มี (ไม่แตะข้อมูล) ----------
 require('./utils/dbMaintenance').ensureTables(require('./db/database'));
 require('./utils/dbMaintenance').ensureColumns(require('./db/database'));
+try { require('./utils/kpiEval').ensureSchema(); } catch (err) { console.warn('[db] เตรียมตาราง KPI ไม่สำเร็จ:', err.message); }
 require('./utils/dbMaintenance').ensureIndexes(require('./db/database'));
 
 // ---------- API ROUTES ----------
@@ -60,6 +61,7 @@ app.use('/api/ot-requests', require('./routes/ot'));
 app.use('/api/ot-requests', require('./routes/otPdf'));
 app.use('/api/profile-dashboard', require('./routes/profileDashboard'));
 app.use('/api/kpi', require('./routes/kpi'));
+app.use('/api/kpi-eval', require('./routes/kpiEval')); // ประเมิน KPI แบบใหม่: หัวข้อตามแผนก + รอบประเมิน
 app.use('/api/report', require('./routes/report'));
 app.use('/api/report', require('./routes/reportData')); // รายงาน Visit/OT/Leave/Employee Summary + Export
 app.use('/api/approval-templates', require('./routes/approvalTemplates'));
@@ -67,6 +69,7 @@ app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/announcements', require('./routes/announcements')); // ประกาศ + สรุปวันนี้ใครลา/ไป Visit (ป๊อปอัปตอนเข้าระบบ)
 app.use('/api/users', require('./routes/users'));
 app.use('/api/departments', require('./routes/departments'));
+app.use('/api/positions', require('./routes/positions')); // ตำแหน่งงาน + Job Description
 app.use('/api/holidays', require('./routes/holidays'));
 app.use('/api/visit-requests', require('./routes/visitFormPdf')); // ใบขออนุมัติออกนอกสถานที่ (ครึ่ง A4) = /:id/pdf
 app.use('/api/visit-requests', require('./routes/pdf')); // ใบรายงานแบบเต็ม = /:id/pdf-report

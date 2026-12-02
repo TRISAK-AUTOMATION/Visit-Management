@@ -6,6 +6,7 @@ import Layout from '../components/Layout';
 import RIcon from '../components/report/ReportIcons';
 import ExportPanel from '../components/report/ExportPanel';
 import ReportDetailModal from '../components/report/ReportDetailModal';
+import VisitReportTabs from '../components/report/VisitReportTabs';
 import useReportOptions from '../components/report/useReportOptions';
 import CountUp from '../components/profile/CountUp';
 import { api, fmtDate } from '../lib/api';
@@ -270,6 +271,7 @@ export default function ReportList({ type }) {
         <div className="rx-headtext"><h2>{cfg.title}</h2><p>{cfg.th}{!canAll && opts ? ' · เฉพาะข้อมูลของคุณ' : ''}</p></div>
         <ExportPanel type={type} query={query} sort={sort} appliedUserId={applied.user_id} />
       </div>
+      {type === 'visit' && <VisitReportTabs active="list" />}
 
       {/* ตัวกรอง */}
       <div className="rx-panel rx-rise rx-panel-filters" style={{ '--i': 2 }}>

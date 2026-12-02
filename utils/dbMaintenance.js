@@ -25,6 +25,45 @@ function ensureTables(db) {
       created_at   TEXT DEFAULT (datetime('now'))
     )`);
   } catch (err) { console.warn('[db] สร้างตาราง holidays ไม่สำเร็จ:', err.message); }
+  // ตำแหน่งงาน + Job Description ของตำแหน่ง (แก้ที่เดียว ทุกคนในตำแหน่งนั้นเห็นตาม)
+  // ผูกกับ users.position ด้วย "ชื่อตำแหน่ง" (ข้อมูลเดิมเป็นข้อความอยู่แล้ว ไม่ต้องย้ายข้อมูล)
+  try {
+    db.exec(`CREATE TABLE IF NOT EXISTS positions (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      name            TEXT UNIQUE NOT NULL,
+      department      TEXT DEFAULT '',
+      job_description TEXT DEFAULT '',
+      created_at      TEXT DEFAULT (datetime('now')),
+      updated_at      TEXT DEFAULT (datetime('now'))
+    )`);
+    // ครั้งแรก: ดึงชื่อตำแหน่งที่พนักงานใช้อยู่แล้วมาเป็นรายการตั้งต้น (ไม่ซ้ำ ไม่ทับของที่มี)
+    db.exec(`INSERT OR IGNORE INTO positions (name, department)
+             SELECT TRIM(position), MIN(COALESCE(department, '')) FROM users
+             WHERE position IS NOT NULL AND TRIM(position) != '' GROUP BY TRIM(position)`);
+  } catch (err) { console.warn('[db] สร้างตาราง positions ไม่สำเร็จ:', err.message); }
+  // Job Type "Project" (ใช้แยกยอดในรายงานสรุป Visit / Service / Project) เพิ่มครั้งเดียว
+  // ถ้า Admin ลบทิ้งภายหลังจะไม่ถูกเพิ่มกลับ (จำไว้ใน system_settings)
+  try {
+    const done = db.prepare("SELECT 1 FROM system_settings WHERE key = 'seed_job_type_project'").get();
+    if (!done) {
+      db.transaction(() => {
+        const has = db.prepare("SELECT 1 FROM form_options WHERE group_key = 'job_type' AND LOWER(TRIM(value)) = 'project'").get();
+        if (!has) {
+          // วางไว้ก่อน "อื่นๆ" ถ้ามี ไม่มีก็ต่อท้าย
+          const other = db.prepare("SELECT sort_order FROM form_options WHERE group_key = 'job_type' AND value = 'อื่นๆ'").get();
+          let at;
+          if (other) {
+            db.prepare("UPDATE form_options SET sort_order = sort_order + 1 WHERE group_key = 'job_type' AND sort_order >= ?").run(other.sort_order);
+            at = other.sort_order;
+          } else {
+            at = db.prepare("SELECT COALESCE(MAX(sort_order), -1) + 1 m FROM form_options WHERE group_key = 'job_type'").get().m;
+          }
+          db.prepare("INSERT INTO form_options (group_key, value, sort_order) VALUES ('job_type', 'Project', ?)").run(at);
+        }
+        db.prepare("INSERT OR REPLACE INTO system_settings (key, value) VALUES ('seed_job_type_project', '1')").run();
+      })();
+    }
+  } catch (err) { console.warn('[db] เพิ่ม Job Type Project ไม่สำเร็จ:', err.message); }
 }
 
 function ensureIndexes(db) {
@@ -38,7 +77,12 @@ function ensureIndexes(db) {
 //   customers.level = ระดับลูกค้า (L1 Strategic ... L5 Low Priority) แก้ไขทีหลังได้จากหน้า Customer
 const COLUMNS = [
   { table: 'customers', column: 'level', ddl: 'ALTER TABLE customers ADD COLUMN level TEXT' },
-  { table: 'customers', column: 'level_updated_at', ddl: 'ALTER TABLE customers ADD COLUMN level_updated_at TEXT' }
+  { table: 'customers', column: 'level_updated_at', ddl: 'ALTER TABLE customers ADD COLUMN level_updated_at TEXT' },
+  // ข้อมูลพนักงาน: วันเกิด (YYYY-MM-DD) และหน้าที่เพิ่มเติมเฉพาะบุคคล (นอกเหนือจาก JD ของตำแหน่ง)
+  { table: 'users', column: 'birth_date', ddl: 'ALTER TABLE users ADD COLUMN birth_date TEXT' },
+  { table: 'users', column: 'job_description', ddl: "ALTER TABLE users ADD COLUMN job_description TEXT DEFAULT ''" },
+  // ที่อยู่ปัจจุบันของพนักงาน (ข้อมูลส่วนบุคคล: เจ้าตัว/Admin/หัวหน้าที่มีสิทธิ์เท่านั้นที่เห็น)
+  { table: 'users', column: 'address', ddl: "ALTER TABLE users ADD COLUMN address TEXT DEFAULT ''" }
 ];
 function ensureColumns(db) {
   for (const c of COLUMNS) {

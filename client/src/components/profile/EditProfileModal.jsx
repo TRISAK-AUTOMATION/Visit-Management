@@ -9,7 +9,7 @@ export default function EditProfileModal({ me, setMe, onClose, onSaved }) {
   const [form, setForm] = useState({
     full_name: me.full_name, full_name_en: me.full_name_en || '', email: me.email || '', phone: me.phone || '',
     position: me.position || '', department: me.department || '',
-    email_notify: !!me.email_notify, avatar_url: me.avatar_url || ''
+    email_notify: !!me.email_notify, avatar_url: me.avatar_url || '', address: me.address || ''
   });
   const [departments, setDepartments] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -56,7 +56,12 @@ export default function EditProfileModal({ me, setMe, onClose, onSaved }) {
         <div className="form-group"><label htmlFor="pe-name-en">ชื่อ-นามสกุล (ภาษาอังกฤษ)</label><input id="pe-name-en" value={form.full_name_en} onChange={set('full_name_en')} placeholder="เช่น Somchai Jaidee" lang="en" /></div>
         <div className="form-group"><label htmlFor="pe-mail">อีเมล</label><input id="pe-mail" value={form.email} onChange={set('email')} /></div>
         <div className="form-group"><label htmlFor="pe-phone">เบอร์โทร</label><input id="pe-phone" value={form.phone} onChange={set('phone')} /></div>
-        <div className="form-group"><label htmlFor="pe-pos">ตำแหน่ง</label><input id="pe-pos" value={form.position} onChange={set('position')} /></div>
+        <div className="form-group">
+          <label htmlFor="pe-addr">ที่อยู่ปัจจุบัน</label>
+          <textarea id="pe-addr" rows={3} maxLength={500} value={form.address} onChange={set('address')} placeholder="บ้านเลขที่ ถนน ตำบล/แขวง อำเภอ/เขต จังหวัด รหัสไปรษณีย์" />
+          <div className="muted" style={{ fontSize: 11.5, marginTop: 4 }}>เห็นได้เฉพาะคุณ หัวหน้าที่ดูแล และผู้ดูแลระบบ</div>
+        </div>
+        <div className="form-group"><label htmlFor="pe-pos">ตำแหน่ง</label><input id="pe-pos" value={form.position} onChange={set('position')} disabled={me.role !== 'Admin'} title={me.role !== 'Admin' ? 'ตำแหน่งงานกำหนดโดยผู้ดูแลระบบ' : undefined} /></div>
         <div className="form-group">
           <label htmlFor="pe-dep">แผนก</label>
           <select id="pe-dep" value={form.department} onChange={set('department')} disabled={me.role !== 'Admin'}>

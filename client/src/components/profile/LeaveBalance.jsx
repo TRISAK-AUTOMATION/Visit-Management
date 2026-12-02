@@ -26,10 +26,13 @@ export default function LeaveBalance({ leave, totals, startDate }) {
             {l.pending_days > 0 && <span className="pd-lt-sub">รออนุมัติ {fmt(l.pending_days)} วัน</span>}
           </button>
         ))}
-        <div className="pd-lt teal"><span className="pd-lt-label">รวมวันลาสะสม</span><span className="pd-lt-val"><b><CountUp value={t.days} /></b> วัน</span></div>
-        <div className="pd-lt purple"><span className="pd-lt-label">รวมชั่วโมงลาสะสม</span><span className="pd-lt-val"><b><CountUp value={t.hours} /></b> ชม.</span></div>
-        <div className="pd-lt slate"><span className="pd-lt-label">ครั้งที่ลา (ปีนี้)</span><span className="pd-lt-val sm">กิจ <b>{c.personal || 0}</b> · ป่วย <b>{c.sick || 0}</b></span></div>
       </div>
+      {/* ยอดสะสม = ข้อมูลเสริม: แสดงเป็นแถวตัวเลขเล็ก ไม่แย่งความเด่นจากวันลาคงเหลือ */}
+      <dl className="pd-lt-totals">
+        <div><dt>รวมวันลาสะสม</dt><dd><b><CountUp value={t.days} /></b> วัน</dd></div>
+        <div><dt>รวมชั่วโมงลาสะสม</dt><dd><b><CountUp value={t.hours} /></b> ชม.</dd></div>
+        <div><dt>ครั้งที่ลา (ปีนี้)</dt><dd>กิจ <b>{c.personal || 0}</b> · ป่วย <b>{c.sick || 0}</b></dd></div>
+      </dl>
       {detail && (
         <Modal title={`รายละเอียด ${detail.type}`} onClose={() => setDetail(null)} width={400} labelId="pd-leave-title">
           <table className="pd-kv"><tbody>

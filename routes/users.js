@@ -8,6 +8,9 @@ const { isValidDepartment } = require('../utils/departments');
 const { getDepartmentsForUser, setDepartmentsForUser } = require('../utils/userDepartments');
 const signature = require('../utils/signature');
 const { isValidEmail } = require('../utils/mailer');
+const employeeInfo = require('../utils/employeeInfo');
+const entitlement = require('../utils/leaveEntitlement');
+const { canEditProfile } = require('../utils/profilePermissions');
 
 const router = express.Router();
 
@@ -24,9 +27,47 @@ function sanitize(u) {
   return rest;
 }
 
+// ข้อมูลพนักงาน (วันเกิด/วันเริ่มงาน/หน้าที่เฉพาะบุคคล) ที่ Admin ส่งมาในฟอร์มจัดการพนักงาน
+// ไม่ได้ส่งฟิลด์นั้นมา (undefined) = คงค่าเดิม / ส่งค่าว่าง = ล้างค่า
+const addressError = (v) => (v !== null && v !== undefined && (typeof v !== 'string' || v.length > 500) ? 'ที่อยู่ยาวเกินไป (ไม่เกิน 500 ตัวอักษร)' : null);
+function employeeFields(body) {
+  const out = {};
+  for (const k of ['birth_date', 'start_date']) {
+    if (body[k] === undefined) continue;
+    const v = String(body[k] || '').trim();
+    if (v && !employeeInfo.isValidDate(v)) return { error: k === 'birth_date' ? 'รูปแบบวันเกิดไม่ถูกต้อง' : 'รูปแบบวันที่เริ่มงานไม่ถูกต้อง' };
+    out[k] = v || null;
+  }
+  if (out.birth_date && out.birth_date > employeeInfo.todayBangkok()) return { error: 'วันเกิดต้องไม่เป็นวันในอนาคต' };
+  if (body.address !== undefined) {
+    const e = addressError(body.address); if (e) return { error: e };
+    out.address = String(body.address || '').trim();
+  }
+  if (body.job_description !== undefined) {
+    if (typeof body.job_description !== 'string' || body.job_description.length > 5000) return { error: 'หน้าที่เพิ่มเติมยาวเกินไป (ไม่เกิน 5,000 ตัวอักษร)' };
+    out.job_description = body.job_description.trim();
+  }
+  return { fields: out };
+}
+function saveEmployeeFields(userId, fields, oldStart) {
+  const keys = Object.keys(fields);
+  if (keys.length) db.prepare(`UPDATE users SET ${keys.map(k => `${k} = ?`).join(', ')} WHERE id = ?`).run(...keys.map(k => fields[k]), userId);
+  // วันเริ่มงานเป็นค่าเดียวกับหน้า "สิทธิ์วันลา": เปลี่ยนแล้วจัดรอบ/สิทธิ์วันลาให้ตรงด้วย เหมือนแก้จากหน้านั้น
+  if ('start_date' in fields && fields.start_date !== (oldStart || null)) {
+    entitlement.rekeyUser(userId);
+    entitlement.syncUser(userId);
+  }
+}
+// ตำแหน่งที่ยังไม่อยู่ในรายการตำแหน่งงาน: เพิ่มให้อัตโนมัติ เพื่อให้ไปตั้ง Job Description ได้
+function ensurePosition(name, department) {
+  const n = String(name || '').trim();
+  if (n) db.prepare('INSERT OR IGNORE INTO positions (name, department) VALUES (?, ?)').run(n, department || '');
+}
+const withInfo = (u) => ({ ...u, ...employeeInfo.computed(u) });
+
 // โปรไฟล์ของตัวเอง
 router.put('/me', requireAuth, (req, res) => {
-  const { full_name, full_name_en, email, phone, position, department, email_notify, avatar_url } = req.body;
+  const { full_name, full_name_en, email, phone, position, department, email_notify, avatar_url, address } = req.body;
   if (typeof full_name !== 'string' || !full_name.trim()) {
     return res.status(400).json({ error: 'กรุณากรอกชื่อ-นามสกุล' });
   }
@@ -35,20 +76,25 @@ router.put('/me', requireAuth, (req, res) => {
     return res.status(400).json({ error: 'ข้อมูลโปรไฟล์ไม่ถูกต้องหรือยาวเกินไป' });
   }
   if (emailError(email)) return res.status(400).json({ error: emailError(email) });
+  if (addressError(address)) return res.status(400).json({ error: addressError(address) });
   if (avatar_url && (typeof avatar_url !== 'string' || avatar_url.length > 3_000_000 || !/^(data:image\/|\/|https?:\/\/)/.test(avatar_url))) {
     return res.status(400).json({ error: 'รูปโปรไฟล์ไม่ถูกต้องหรือมีขนาดใหญ่เกินไป' });
   }
   // แผนกมีผลต่อสิทธิ์ (เช่น เมนู Visit ของแผนก Engineer และสายอนุมัติ) จึงให้เฉพาะ Admin เปลี่ยนได้ — พนักงานแก้ได้แค่ข้อมูลส่วนตัว
-  const cur = db.prepare('SELECT department FROM users WHERE id = ?').get(req.session.userId);
+  const cur = db.prepare('SELECT department, position FROM users WHERE id = ?').get(req.session.userId);
   // ตรวจแผนกเฉพาะเมื่อ Admin เปลี่ยนเป็นค่าใหม่ — ถ้าแผนกเดิมถูกลบ/เปลี่ยนชื่อออกจากรายการ ผู้ใช้ยังบันทึกโปรไฟล์ส่วนอื่นได้
   if (req.session.role === 'Admin' && department !== (cur ? cur.department : '') && !isValidDepartment(department)) {
     return res.status(400).json({ error: 'แผนกไม่ถูกต้อง กรุณาเลือกจากรายการ' });
   }
   const newDept = req.session.role === 'Admin' ? department : (cur ? cur.department : '');
+  // ตำแหน่งงานผูกกับ Job Description -> ให้ Admin เปลี่ยนเหมือนแผนก (พนักงานแก้เองไม่ได้)
+  const newPos = req.session.role === 'Admin' ? (position || '') : (cur ? cur.position || '' : '');
   db.prepare(`
     UPDATE users SET full_name = ?, full_name_en = COALESCE(?, full_name_en), email = ?, phone = ?, position = ?, department = ?, email_notify = ?, avatar_url = ?
     WHERE id = ?
-  `).run(full_name.trim(), enName(full_name_en), String(email || '').trim(), phone || '', position || '', newDept, email_notify ? 1 : 0, avatar_url || null, req.session.userId);
+  `).run(full_name.trim(), enName(full_name_en), String(email || '').trim(), phone || '', newPos, newDept, email_notify ? 1 : 0, avatar_url || null, req.session.userId);
+  // ที่อยู่ปัจจุบัน: พนักงานแก้ของตัวเองได้ (ไม่ได้ส่งมา = คงค่าเดิม)
+  if (address !== undefined) db.prepare('UPDATE users SET address = ? WHERE id = ?').run(String(address || '').trim(), req.session.userId);
   res.json({ ok: true });
 });
 
@@ -107,10 +153,27 @@ router.get('/directory', requireAuth, (req, res) => {
   res.json({ users: rows });
 });
 
+// ข้อมูลพนักงานสำหรับหน้าโปรไฟล์ (ข้อมูลส่วนตัว / การจ้างงาน / Job Description / สถานะ)
+// ดูได้: เจ้าตัว, Admin, และคนที่มีสิทธิ์ดูแลโปรไฟล์คนนั้น (สิทธิ์เดียวกับดู KPI) — วันเกิด/อายุเป็นข้อมูลส่วนบุคคล คนอื่นดูไม่ได้
+router.get('/:id/employee-info', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const allowed = id === Number(req.session.userId) || req.session.role === 'Admin' || canEditProfile(req.session.userId, id);
+  if (!allowed) return res.status(403).json({ error: 'คุณไม่มีสิทธิ์ดูข้อมูลนี้' });
+  const u = db.prepare(`SELECT id, full_name, full_name_en, position, department, is_active, start_date, birth_date, job_description, address FROM users WHERE id = ?`).get(id);
+  if (!u) return res.status(404).json({ error: 'ไม่พบพนักงาน' });
+  const pos = u.position ? db.prepare('SELECT name, department, job_description, updated_at FROM positions WHERE name = ?').get(String(u.position).trim()) : null;
+  res.json({
+    employee: { ...u, is_active: !!u.is_active, departments: getDepartmentsForUser(u.id), ...employeeInfo.computed(u) },
+    position: pos || null,
+    today: employeeInfo.todayBangkok(),
+    retire_age: employeeInfo.RETIRE_AGE
+  });
+});
+
 // ---------- ADMIN: จัดการผู้ใช้ ----------
 router.get('/', requireAuth, requireRole('Admin'), (req, res) => {
   const rows = db.prepare('SELECT * FROM users ORDER BY id').all();
-  res.json({ users: rows.map(u => ({ ...sanitize(u), departments: getDepartmentsForUser(u.id) })) });
+  res.json({ users: rows.map(u => withInfo({ ...sanitize(u), departments: getDepartmentsForUser(u.id) })) });
 });
 
 router.post('/', requireAuth, requireRole('Admin'), (req, res) => {
@@ -130,6 +193,8 @@ router.post('/', requireAuth, requireRole('Admin'), (req, res) => {
   if (invalidDept) {
     return res.status(400).json({ error: `แผนก "${invalidDept}" ไม่ถูกต้อง กรุณาเลือกจากรายการ` });
   }
+  const emp = employeeFields(req.body);
+  if (emp.error) return res.status(400).json({ error: emp.error });
   const dup = db.prepare('SELECT id FROM users WHERE username = ?').get(username);
   if (dup) return res.status(400).json({ error: 'ชื่อผู้ใช้นี้มีอยู่แล้ว' });
 
@@ -138,13 +203,15 @@ router.post('/', requireAuth, requireRole('Admin'), (req, res) => {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(username, bcrypt.hashSync(password, 10), full_name, enName(full_name_en) || '',String(email || '').trim(), phone || '', position || '', deptList[0] || '', role || 'Employee');
   setDepartmentsForUser(info.lastInsertRowid, deptList);
+  saveEmployeeFields(info.lastInsertRowid, emp.fields, null);
+  ensurePosition(position, deptList[0]);
   logAction(req.session.userId, 'create_user', `สร้างผู้ใช้ใหม่ ${username} (${full_name})`);
   res.status(201).json({ id: info.lastInsertRowid });
 });
 
 router.put('/:id', requireAuth, requireRole('Admin'), (req, res) => {
   const { full_name, full_name_en, email, phone, position, departments, role } = req.body;
-  const exists = db.prepare('SELECT id, role, is_active FROM users WHERE id = ?').get(req.params.id);
+  const exists = db.prepare('SELECT id, role, is_active, start_date FROM users WHERE id = ?').get(req.params.id);
   if (!exists) return res.status(404).json({ error: 'ไม่พบผู้ใช้' });
   if (!VALID_ROLES.includes(role)) {
     return res.status(400).json({ error: 'ตำแหน่ง (role) ไม่ถูกต้อง' });
@@ -156,6 +223,8 @@ router.put('/:id', requireAuth, requireRole('Admin'), (req, res) => {
     return res.status(400).json({ error: 'ข้อมูลผู้ใช้ไม่ถูกต้องหรือยาวเกินไป' });
   }
   if (emailError(email)) return res.status(400).json({ error: emailError(email) });
+  const emp = employeeFields(req.body);
+  if (emp.error) return res.status(400).json({ error: emp.error });
   // กันระบบไม่มี Admin เหลือเลย: ห้ามลดสิทธิ์ Admin คนสุดท้ายที่ยังใช้งานอยู่
   if (exists.role === 'Admin' && role !== 'Admin' && exists.is_active) {
     const otherAdmins = db.prepare(`SELECT COUNT(*) AS c FROM users WHERE role = 'Admin' AND is_active = 1 AND id != ?`).get(req.params.id).c;
@@ -173,6 +242,8 @@ router.put('/:id', requireAuth, requireRole('Admin'), (req, res) => {
     WHERE id = ?
   `).run(full_name, enName(full_name_en), String(email || '').trim(), phone || '', position || '', role, req.params.id);
   setDepartmentsForUser(req.params.id, deptList);
+  saveEmployeeFields(req.params.id, emp.fields, exists.start_date);
+  ensurePosition(position, deptList[0]);
   logAction(req.session.userId, 'update_user', `แก้ไขข้อมูลผู้ใช้ #${req.params.id} (${full_name})`);
   res.json({ ok: true });
 });

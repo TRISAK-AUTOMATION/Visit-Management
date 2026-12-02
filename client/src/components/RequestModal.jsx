@@ -3,6 +3,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fmtDate, fmtDateTime, statusLabel, channelLabel } from '../lib/api';
 import VisitExtraDetails, { hasVisitExtras } from './VisitExtraDetails';
+import AttachmentPreview from './AttachmentPreview';
 
 const WF_STATE_LABEL = { waiting: 'รอคิว', pending: 'กำลังพิจารณา', approved: 'ผ่านแล้ว', rejected: 'ไม่อนุมัติ', revision: 'ส่งกลับแก้ไข' };
 
@@ -98,7 +99,7 @@ export default function RequestModal({ request, history, customFields, workflow,
                 } else if (f.field_type === 'checkbox') {
                   display = f.value === 'true' ? 'ใช่' : 'ไม่ใช่';
                 } else if (f.field_type === 'file') {
-                  display = <a href={f.value} download>ดาวน์โหลดไฟล์แนบ</a>;
+                  display = <AttachmentPreview src={f.value} name={f.label || 'ไฟล์แนบ'} compact />;
                 }
                 return <p key={f.field_key}><b>{f.label}:</b> {display}</p>;
               })}
