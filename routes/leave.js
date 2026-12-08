@@ -781,7 +781,7 @@ router.put('/balances/:userId', requireAuth, requireRole('Admin'), (req, res) =>
   const auto = auto_entitlement ? 1 : 0;
   if (auto && !startDate) return res.status(400).json({ error: 'ต้องระบุวันเริ่มทำงานก่อน จึงจะเปิดคำนวณสิทธิ์อัตโนมัติได้' });
   ensureBalance(req.params.userId);
-  db.prepare('UPDATE users SET start_date = ? WHERE id = ?').run(startDate || null, req.params.userId);
+  db.prepare("UPDATE users SET start_date = ?, start_date_approx = CASE WHEN COALESCE(start_date, '') = ? THEN start_date_approx ELSE 0 END WHERE id = ?").run(startDate || null, startDate || '', req.params.userId);
   db.prepare(`
     UPDATE leave_balances SET vacation_total = ?, vacation_used = ?, personal_total = ?, personal_used = ?,
       sick_total = ?, sick_used = ?, note = ?, auto_entitlement = ?, updated_at = datetime('now')

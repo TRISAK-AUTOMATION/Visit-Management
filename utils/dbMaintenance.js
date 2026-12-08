@@ -82,7 +82,9 @@ const COLUMNS = [
   { table: 'users', column: 'birth_date', ddl: 'ALTER TABLE users ADD COLUMN birth_date TEXT' },
   { table: 'users', column: 'job_description', ddl: "ALTER TABLE users ADD COLUMN job_description TEXT DEFAULT ''" },
   // ที่อยู่ปัจจุบันของพนักงาน (ข้อมูลส่วนบุคคล: เจ้าตัว/Admin/หัวหน้าที่มีสิทธิ์เท่านั้นที่เห็น)
-  { table: 'users', column: 'address', ddl: "ALTER TABLE users ADD COLUMN address TEXT DEFAULT ''" }
+  { table: 'users', column: 'address', ddl: "ALTER TABLE users ADD COLUMN address TEXT DEFAULT ''" },
+  // วันเริ่มงานที่ทราบแค่ เดือน/ปี (เก็บเป็นวันที่ 1 ของเดือน ใช้คำนวณได้ตามปกติ แต่หน้าจอแสดงเป็น "เม.ย. 2550 (ไม่ทราบวันที่)")
+  { table: 'users', column: 'start_date_approx', ddl: 'ALTER TABLE users ADD COLUMN start_date_approx INTEGER NOT NULL DEFAULT 0' }
 ];
 function ensureColumns(db) {
   for (const c of COLUMNS) {

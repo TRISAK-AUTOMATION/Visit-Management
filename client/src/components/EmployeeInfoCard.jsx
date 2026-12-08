@@ -3,7 +3,7 @@
 // อายุงาน / อายุ / สถานะ N-Y คำนวณจากวันที่จริงที่ server ทุกครั้ง ไม่ต้องมีใครมาแก้เอง
 import React, { useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import { tenureText, thaiDate } from '../lib/employee';
+import { thaiDate, startDateText, tenureTextApprox } from '../lib/employee';
 import Loading from './Loading';
 import './profile/profile.css';
 import './employee-info.css';
@@ -58,8 +58,8 @@ export default function EmployeeInfoCard({ userId }) {
           <dl>
             <Row label="แผนก">{depts || missing}</Row>
             <Row label="ตำแหน่งงาน">{e.position || missing}</Row>
-            <Row label="วันที่เริ่มงาน">{e.start_date ? thaiDate(e.start_date) : missing}</Row>
-            <Row label="อายุงาน">{e.start_date ? (e.tenure ? tenureText(e.tenure) : 'ยังไม่ถึงวันเริ่มงาน') : '-'}</Row>
+            <Row label="วันที่เริ่มงาน">{e.start_date ? startDateText(e.start_date, e.start_date_approx) : missing}</Row>
+            <Row label="อายุงาน">{e.start_date ? (e.tenure ? tenureTextApprox(e.tenure, e.start_date_approx) : 'ยังไม่ถึงวันเริ่มงาน') : '-'}</Row>
           </dl>
         </div>
 

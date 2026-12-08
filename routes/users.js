@@ -39,6 +39,12 @@ function employeeFields(body) {
     out[k] = v || null;
   }
   if (out.birth_date && out.birth_date > employeeInfo.todayBangkok()) return { error: 'วันเกิดต้องไม่เป็นวันในอนาคต' };
+  // ทราบแค่เดือน/ปี: เก็บเป็นวันที่ 1 + ทำเครื่องหมาย / ส่งวันเริ่มงานมาโดยไม่ติ๊ก = วันที่จริง (เครื่องหมายหายไป)
+  if (body.start_date !== undefined) {
+    const approx = !!body.start_date_approx && !!out.start_date;
+    if (approx) out.start_date = out.start_date.slice(0, 8) + '01';
+    out.start_date_approx = approx ? 1 : 0;
+  }
   if (body.address !== undefined) {
     const e = addressError(body.address); if (e) return { error: e };
     out.address = String(body.address || '').trim();
@@ -159,7 +165,7 @@ router.get('/:id/employee-info', requireAuth, (req, res) => {
   const id = Number(req.params.id);
   const allowed = id === Number(req.session.userId) || req.session.role === 'Admin' || canEditProfile(req.session.userId, id);
   if (!allowed) return res.status(403).json({ error: 'คุณไม่มีสิทธิ์ดูข้อมูลนี้' });
-  const u = db.prepare(`SELECT id, full_name, full_name_en, position, department, is_active, start_date, birth_date, job_description, address FROM users WHERE id = ?`).get(id);
+  const u = db.prepare(`SELECT id, full_name, full_name_en, position, department, is_active, start_date, start_date_approx, birth_date, job_description, address FROM users WHERE id = ?`).get(id);
   if (!u) return res.status(404).json({ error: 'ไม่พบพนักงาน' });
   const pos = u.position ? db.prepare('SELECT name, department, job_description, updated_at FROM positions WHERE name = ?').get(String(u.position).trim()) : null;
   res.json({

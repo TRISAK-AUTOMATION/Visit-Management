@@ -50,6 +50,23 @@ export function tenureText(t) {
 
 const TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 // "1990-04-15" -> "15 เม.ย. 2533"
+// วันเริ่มงานที่ทราบแค่เดือน/ปี
+export function thaiMonthYear(d) {
+  const p = parse(d);
+  return p ? `${TH_MONTHS[p.m - 1]} ${p.y + 543}` : '-';
+}
+export function startDateText(d, approx) {
+  return approx ? `${thaiMonthYear(d)} (ไม่ทราบวันที่)` : thaiDate(d);
+}
+// อายุงานแบบประมาณ (ไม่แสดงจำนวนวัน เพราะวันที่เริ่มงานเป็นค่าสมมติวันที่ 1)
+export function tenureTextApprox(t, approx) {
+  if (!t) return '-';
+  if (!approx) return tenureText(t);
+  const parts = [];
+  if (t.years) parts.push(`${t.years} ปี`);
+  if (t.months || !parts.length) parts.push(`${t.months} เดือน`);
+  return 'ประมาณ ' + parts.join(' ');
+}
 export function thaiDate(d) {
   const p = parse(d);
   return p ? `${p.d} ${TH_MONTHS[p.m - 1]} ${p.y + 543}` : '-';

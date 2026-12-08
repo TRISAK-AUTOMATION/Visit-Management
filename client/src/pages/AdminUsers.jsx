@@ -7,9 +7,9 @@ import { useToast } from '../lib/ToastContext';
 import { createPortal } from 'react-dom';
 import { useNoteDialog } from '../components/NoteDialog';
 import OrgSettingsModal from '../components/OrgSettingsModal';
-import { diffYMD, ageYears, ageFlag, tenureText, thaiDate, todayLocalISO, RETIRE_AGE } from '../lib/employee';
+import { diffYMD, ageYears, ageFlag, tenureText, tenureTextApprox, thaiDate, todayLocalISO, RETIRE_AGE } from '../lib/employee';
 
-const emptyForm = { username: '', password: '', full_name: '', full_name_en: '', email: '', phone: '', position: '', departments: [], role: 'Employee', birth_date: '', start_date: '', job_description: '', address: '' };
+const emptyForm = { username: '', password: '', full_name: '', full_name_en: '', email: '', phone: '', position: '', departments: [], role: 'Employee', birth_date: '', start_date: '', start_date_approx: false, job_description: '', address: '' };
 
 export default function AdminUsers() {
   const toast = useToast();
@@ -55,7 +55,7 @@ export default function AdminUsers() {
       ? {
         username: u.username, password: '', full_name: u.full_name, full_name_en: u.full_name_en || '', email: u.email || '', phone: u.phone || '',
         position: u.position || '', departments: Array.isArray(u.departments) && u.departments.length ? u.departments : (u.department ? [u.department] : []),
-        role: u.role, birth_date: u.birth_date || '', start_date: u.start_date || '', job_description: u.job_description || '', address: u.address || ''
+        role: u.role, birth_date: u.birth_date || '', start_date: u.start_date || '', start_date_approx: !!u.start_date_approx, job_description: u.job_description || '', address: u.address || ''
       }
       : emptyForm);
   };
@@ -240,7 +240,7 @@ export default function AdminUsers() {
                   <td>{u.email || '-'}</td>
                   <td>{u.position || '-'}</td>
                   <td>{deptOf(u).length ? deptOf(u).join(', ') : '-'}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{u.tenure ? tenureText(u.tenure) : <span className="muted">-</span>}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{u.tenure ? <span title={u.start_date_approx ? 'ทราบแค่เดือน/ปีที่เริ่มงาน' : undefined}>{tenureTextApprox(u.tenure, u.start_date_approx)}</span> : <span className="muted">-</span>}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{u.age_flag ? <>{u.age} ปี <span className={`badge ${u.age_flag === 'Y' ? 'pending' : 'approved'}`}>{u.age_flag}</span></> : <span className="muted">-</span>}</td>
                   <td><span className={`badge ${u.role === 'Admin' ? 'rejected' : u.role === 'Approver' ? 'approved' : 'pending'}`}>{ROLE_TH[u.role]}</span></td>
                   <td><span className={`badge ${u.is_active ? 'approved' : 'cancelled'}`}>{u.is_active ? 'Active' : 'Inactive'}</span></td>
@@ -342,9 +342,15 @@ export default function AdminUsers() {
                 </div>
                 <div className="form-group">
                   <label>วันที่เริ่มงาน</label>
-                  <input type="date" value={form.start_date} onChange={set('start_date')} />
+                  <input type="date" value={form.start_date} onChange={e => setForm(f => ({ ...f, start_date: e.target.value, start_date_approx: false }))} />
                   {form.start_date && (
-                    <small className="muted">{diffYMD(form.start_date) ? `อายุงาน ${tenureText(diffYMD(form.start_date))}` : 'ยังไม่ถึงวันเริ่มงาน'} · ใช้คำนวณสิทธิ์วันลาด้วย (ค่าเดียวกับหน้าสิทธิ์วันลา)</small>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 400, marginTop: 6, cursor: 'pointer' }}>
+                      <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={!!form.start_date_approx} onChange={e => setForm(f => ({ ...f, start_date_approx: e.target.checked }))} />
+                      ทราบแค่เดือน/ปี (ยังไม่ทราบวันที่ — ระบบใช้วันที่ 1 ของเดือนในการคำนวณ)
+                    </label>
+                  )}
+                  {form.start_date && (
+                    <small className="muted">{diffYMD(form.start_date) ? `อายุงาน ${tenureTextApprox(diffYMD(form.start_date), form.start_date_approx)}` : 'ยังไม่ถึงวันเริ่มงาน'} · ใช้คำนวณสิทธิ์วันลาด้วย (ค่าเดียวกับหน้าสิทธิ์วันลา)</small>
                   )}
                 </div>
                 <div className="form-group">

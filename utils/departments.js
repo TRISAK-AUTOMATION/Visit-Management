@@ -4,7 +4,7 @@
 const db = require('../db/database');
 
 const KEY = 'departments';
-const DEFAULT_DEPARTMENTS = ['Sales', 'IT', 'Engineer', 'บัญชี/Accounting', 'HR', 'Stor'];
+const DEFAULT_DEPARTMENTS = ['Sales', 'IT', 'Engineer', 'บัญชี/Accounting', 'HR', 'Store'];
 
 function getDepartments() {
   const row = db.prepare('SELECT value FROM system_settings WHERE key = ?').get(KEY);
