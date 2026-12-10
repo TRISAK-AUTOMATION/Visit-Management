@@ -64,6 +64,16 @@ function ensureTables(db) {
       })();
     }
   } catch (err) { console.warn('[db] เพิ่ม Job Type Project ไม่สำเร็จ:', err.message); }
+  // ปิดสายอนุมัติที่ค้างสถานะ pending ของคำขอที่ถูกยกเลิกไปแล้ว (ข้อมูลจากเวอร์ชันเก่าที่ยกเลิกแล้วไม่ปิด workflow)
+  // ถ้าค้างไว้ ผู้อนุมัติในสายนั้นจะถูกนับว่า "เป็นผู้อนุมัติอยู่" และเห็นคำขอของทุกคนได้ (viewScope.canViewAll)
+  try {
+    const tables = { visit: 'visit_requests', leave: 'leave_requests', ot: 'ot_requests' };
+    for (const [m, t] of Object.entries(tables)) {
+      db.prepare(`UPDATE request_workflows SET status = 'cancelled'
+        WHERE module = ? AND status = 'pending'
+          AND request_id IN (SELECT id FROM ${t} WHERE status = 'cancelled')`).run(m);
+    }
+  } catch (err) { console.warn('[db] ปิดสายอนุมัติที่ค้างไม่สำเร็จ:', err.message); }
 }
 
 function ensureIndexes(db) {
