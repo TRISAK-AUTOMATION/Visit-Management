@@ -29,8 +29,6 @@ const COLS = [
   { k: 'visits', label: 'Approved Visits', sort: 'visits', num: true },
   { k: 'ot_hours', label: 'Approved OT (ชม.)', sort: 'ot_hours', num: true },
   { k: 'leave_days', label: 'Approved Leave (วัน)', sort: 'leave_days', num: true },
-  { k: 'late', label: 'Late', sort: 'late', num: true },
-  { k: 'absent', label: 'Absent', sort: 'absent', num: true },
   { k: 'pending', label: 'Pending', sort: 'pending', num: true }
 ];
 
@@ -192,8 +190,6 @@ export default function ReportSummary() {
                   <td className="num" data-label="Approved Visits">{e.visits}</td>
                   <td className="num" data-label="Approved OT">{n1(e.ot_hours)}</td>
                   <td className="num" data-label="Approved Leave">{n1(e.leave_days)}</td>
-                  <td className="num" data-label="Late">{e.late}</td>
-                  <td className="num" data-label="Absent">{e.absent}</td>
                   <td className="num" data-label="Pending">{e.pending > 0 ? <span className="rx-badge s-pending">{e.pending}</span> : 0}</td>
                   <td className="center" data-label="Report"><Link className="rx-view" to={`/report/employee/${e.id}`}><RIcon name="eye" size={15} /> ดูรายงาน</Link></td>
                 </tr>
@@ -214,7 +210,6 @@ export default function ReportSummary() {
             </nav>
           )}
         </div>
-        {data && <p className="rx-note-foot">{data.note}</p>}
       </div>
     </Layout>
   );

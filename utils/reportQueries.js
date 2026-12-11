@@ -80,8 +80,6 @@ const COLUMNS = {
     { key: 'visits', label: 'Approved Visits', w: 7, type: 'number' },
     { key: 'ot_hours', label: 'Approved OT Hours', w: 8, type: 'number' },
     { key: 'leave_days', label: 'Approved Leave Days', w: 8, type: 'number' },
-    { key: 'late', label: 'Late Count', w: 6, type: 'number' },
-    { key: 'absent', label: 'Absent Count', w: 6, type: 'number' },
     { key: 'pending', label: 'Pending', w: 6, type: 'number' }
   ]
 };
@@ -90,7 +88,7 @@ const DEFAULT_COLUMNS = {
   visit: ['visit_date', 'employee', 'department', 'customer', 'participants', 'purpose', 'time_from', 'time_to', 'status_label'],
   ot: ['ot_date', 'employee', 'department', 'company', 'time_from', 'time_to', 'hours', 'reason', 'status_label'],
   leave: ['request_date', 'employee', 'department', 'leave_type', 'date_from', 'date_to', 'days', 'status_label'],
-  summary: ['username', 'full_name', 'department', 'position', 'visits', 'ot_hours', 'leave_days', 'late', 'absent']
+  summary: ['username', 'full_name', 'department', 'position', 'visits', 'ot_hours', 'leave_days', 'pending']
 };
 
 const TITLES = { visit: 'Visit Report', ot: 'OT Report', leave: 'Leave Report', summary: 'Employee Summary Report' };

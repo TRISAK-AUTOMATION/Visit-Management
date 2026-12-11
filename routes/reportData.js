@@ -90,11 +90,10 @@ function summaryRows(req, sc, f, { ignoreFilters } = {}) {
   const employees = H.selectEmployees({ department: q.department, user_id: q.user_id });
   const ids = employees.map((e) => e.id);
   const per = H.aggregatePerUser(ids, range);
-  const kpi = H.kpiCounters(ids);
   let rows = employees.map((e) => {
-    const a = per.get(e.id), k = kpi.get(e.id);
+    const a = per.get(e.id);
     return { id: e.id, username: e.username, full_name: e.full_name, department: e.department || '', position: e.position || '',
-      visits: a.visits, ot_hours: a.ot_hours, leave_days: a.leave_days, late: k.late, absent: k.absent, pending: a.pending };
+      visits: a.visits, ot_hours: a.ot_hours, leave_days: a.leave_days, pending: a.pending };
   });
   if (q.q) {
     const k = q.q.toLowerCase();
@@ -102,7 +101,7 @@ function summaryRows(req, sc, f, { ignoreFilters } = {}) {
   }
   return rows;
 }
-const SUMMARY_SORTS = ['full_name', 'department', 'position', 'username', 'visits', 'ot_hours', 'leave_days', 'late', 'absent', 'pending'];
+const SUMMARY_SORTS = ['full_name', 'department', 'position', 'username', 'visits', 'ot_hours', 'leave_days', 'pending'];
 function sortSummary(rows, sort, dir) {
   const key = SUMMARY_SORTS.includes(sort) ? sort : 'full_name';
   const mul = dir === 'desc' ? -1 : 1;
@@ -129,8 +128,7 @@ router.get('/list/summary', (req, res) => {
     if (p.error) return bad(res, p.error);
     const all = sortSummary(summaryRows(req, sc, p.filters), req.query.sort, req.query.dir);
     const { page, size, offset } = pageParams(req.query);
-    res.json({ summary: summaryTotals(all), total: all.length, page, page_size: size, rows: all.slice(offset, offset + size),
-      note: 'มาสาย/ขาดงาน เป็นยอดสะสมที่หัวหน้ากรอกเองในหน้า KPI (ระบบยังไม่มีข้อมูลเวลาเข้างานรายวัน จึงไม่เปลี่ยนตามช่วงเวลา)' });
+    res.json({ summary: summaryTotals(all), total: all.length, page, page_size: size, rows: all.slice(offset, offset + size) });
   } catch (err) { fail(res, err, 'ไม่สามารถโหลดรายงานได้'); }
 });
 

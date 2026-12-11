@@ -1,5 +1,5 @@
 // routes/report.js - Management Report (ภาพรวมการทำงานของพนักงาน) สำหรับ Approver / Admin เท่านั้น
-// ดึงข้อมูลจริงจากตารางเดิม (visit_requests / leave_requests / ot_requests / users / employee_kpi) ไม่สร้างข้อมูลซ้ำ
+// ดึงข้อมูลจริงจากตารางเดิม (visit_requests / leave_requests / ot_requests / users) ไม่สร้างข้อมูลซ้ำ
 //
 // นิยามตัวเลข (ใช้ตรงกันทั้งหน้าภาพรวมและหน้ารายบุคคล):
 //  - Visit        = จำนวนคำขอ Visit ที่ "อนุมัติแล้ว" และ visit_date อยู่ในช่วงที่เลือก
@@ -78,14 +78,6 @@ function aggregatePerUser(ids, { from, to }) {
   return out;
 }
 
-function kpiCounters(ids) {
-  const map = new Map(ids.map(id => [id, { late: 0, absent: 0 }]));
-  if (!ids.length) return map;
-  db.prepare(`SELECT user_id, late_count, absent_count FROM employee_kpi WHERE user_id IN (${inList(ids)})`)
-    .all(...ids).forEach(r => { map.set(r.user_id, { late: r.late_count || 0, absent: r.absent_count || 0 }); });
-  return map;
-}
-
 // รายการเดือน YYYY-MM ในช่วงที่เลือก (ไม่ระบุช่วง = 12 เดือนล่าสุด, จำกัดสูงสุด 24 เดือน)
 function monthList(range) {
   const now = new Date();
@@ -133,15 +125,13 @@ router.get('/overview', requireRole('Approver', 'Admin'), (req, res) => {
     const employees = selectEmployees(req.query);
     const ids = employees.map(e => e.id);
     const per = aggregatePerUser(ids, range);
-    const kpi = kpiCounters(ids);
 
     const rows = employees.map(e => {
-      const a = per.get(e.id), k = kpi.get(e.id);
+      const a = per.get(e.id);
       return {
         id: e.id, username: e.username, full_name: e.full_name, position: e.position, department: e.department,
         role: e.role, avatar_url: e.avatar_url, is_active: !!e.is_active,
         visits: a.visits, leave_days: a.leave_days, ot_hours: a.ot_hours, pending: a.pending,
-        late: k.late, absent: k.absent,
         // Total Activity = Visit (ครั้ง) + OT (ชม.) + Leave (วัน) ตามตัวอย่างในสเปก — ใช้ดูภาพรวมกิจกรรม ไม่ใช่คะแนนผลงาน
         total_activity: round1(a.visits + a.ot_hours + a.leave_days)
       };
@@ -154,11 +144,9 @@ router.get('/overview', requireRole('Approver', 'Admin'), (req, res) => {
         employees: rows.length,
         visits: sum('visits'),
         leave_days: round1(sum('leave_days')),
-        late: sum('late'), absent: sum('absent'),
         ot_hours: round1(sum('ot_hours')),
         pending: sum('pending')
       },
-      attendance_note: 'มาสาย/ขาดงาน เป็นยอดสะสมที่หัวหน้ากรอกเองในหน้า KPI (ยังไม่มีข้อมูลเวลาเข้างานรายวัน จึงไม่เปลี่ยนตามช่วงเวลา)',
       monthly: monthlySeries(ids, range),
       employees: rows,
       // ตัวเลือกสำหรับ dropdown ตัวกรอง (ไม่ขึ้นกับตัวกรองที่เลือกอยู่)
@@ -188,7 +176,6 @@ router.get('/employee/:id', (req, res) => {
     const { from, to } = range;
 
     const per = aggregatePerUser([id], range).get(id);
-    const k = kpiCounters([id]).get(id);
 
     // รายการละเอียด (ไม่รวมฉบับร่าง/ยกเลิก — ฉบับร่างเป็นส่วนตัวของผู้ขอ)
     const visits = db.prepare(`
@@ -218,8 +205,7 @@ router.get('/employee/:id', (req, res) => {
     res.json({
       user: { ...user, is_active: !!user.is_active },
       range: { from: range.hasFrom ? range.from : null, to: range.hasTo ? range.to : null },
-      summary: { visits: per.visits, leave_days: per.leave_days, ot_hours: per.ot_hours, pending: per.pending, late: k.late, absent: k.absent },
-      attendance_note: 'มาสาย/ขาดงาน เป็นยอดสะสมที่หัวหน้ากรอกเองในหน้า KPI (ยังไม่มีข้อมูลเวลาเข้างานรายวัน จึงไม่เปลี่ยนตามช่วงเวลา และไม่มีวันที่ให้แสดงบนปฏิทิน)',
+      summary: { visits: per.visits, leave_days: per.leave_days, ot_hours: per.ot_hours, pending: per.pending },
       monthly: monthlySeries([id], range),
       visits, leaves, ots
     });
@@ -230,6 +216,6 @@ router.get('/employee/:id', (req, res) => {
 });
 
 // ให้ routes/reportData.js ใช้นิยามเดียวกัน (Employee Summary ต้องตรงกับหน้าภาพรวมเดิมเสมอ)
-router.helpers = { selectEmployees, aggregatePerUser, kpiCounters, parseRange, round1 };
+router.helpers = { selectEmployees, aggregatePerUser, parseRange, round1 };
 
 module.exports = router;

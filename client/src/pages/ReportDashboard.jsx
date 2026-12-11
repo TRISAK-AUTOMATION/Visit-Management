@@ -16,8 +16,6 @@ const SORTS = {
   department: (a, b) => (a.department || '').localeCompare(b.department || '', 'th'),
   visits: (a, b) => a.visits - b.visits,
   leave_days: (a, b) => a.leave_days - b.leave_days,
-  late: (a, b) => a.late - b.late,
-  absent: (a, b) => a.absent - b.absent,
   ot_hours: (a, b) => a.ot_hours - b.ot_hours
 };
 
@@ -98,7 +96,7 @@ export default function ReportDashboard() {
         <>
           <div className="rp-meta muted">
             ช่วงเวลา: <b>{periodLabel(applied)}</b>{applied.department ? ` · แผนก ${applied.department}` : ''}
-            {applied.user_id ? ' · เฉพาะพนักงานที่เลือก' : ''}{applied.type !== 'all' ? ` · ประเภท: ${TYPES.find(t => t.v === applied.type)?.label}` : ''}
+            {applied.user_id ? ' · เฉพาะพนักงานที่เลือก' : ''}{applied.type !== 'all' && TYPES.some(t => t.v === applied.type) ? ` · ประเภท: ${TYPES.find(t => t.v === applied.type)?.label}` : ''}
           </div>
 
           {/* Summary cards */}
@@ -106,7 +104,6 @@ export default function ReportDashboard() {
             <SummaryCard icon="👥" tone="blue" label="พนักงานทั้งหมด" value={data.summary.employees} unit="คน" hint="บัญชีที่ใช้งานอยู่ตามตัวกรอง" />
             {sec.visit && <SummaryCard icon="🚗" tone="blue" label="Customer Visits" value={data.summary.visits} unit="ครั้ง" hint="ที่อนุมัติแล้ว ในช่วงเวลาที่เลือก" />}
             {sec.leave && <SummaryCard icon="🏖" tone="gray" label="Leave" value={fmtNum(data.summary.leave_days)} unit="วัน" hint="วันลาที่อนุมัติแล้ว" />}
-            {sec.attendance && <SummaryCard icon="⏱" tone="red" label="Late / Absent" value={`${data.summary.late} / ${data.summary.absent}`} unit="ครั้ง" hint="ยอดสะสมจาก KPI (ไม่ขึ้นกับช่วงเวลา)" />}
             {sec.ot && <SummaryCard icon="⏰" tone="orange" label="OT" value={fmtNum(data.summary.ot_hours)} unit="ชม." hint="ชั่วโมง OT ที่อนุมัติแล้ว" />}
             <SummaryCard icon="🕓" tone="orange" label="Pending Approval" value={data.summary.pending} unit="รายการ" hint="Visit / ลา / OT ที่รออนุมัติ" />
           </div>
@@ -167,8 +164,6 @@ export default function ReportDashboard() {
                     <Th k="full_name">Employee</Th><Th k="department">Department</Th><th>Position</th>
                     {sec.visit && <Th k="visits" num>Visit</Th>}
                     {sec.leave && <Th k="leave_days" num>Leave</Th>}
-                    {sec.attendance && <Th k="late" num>Late</Th>}
-                    {sec.attendance && <Th k="absent" num>Absent</Th>}
                     {sec.ot && <Th k="ot_hours" num>OT</Th>}
                     <th>Status</th><th></th>
                   </tr>
@@ -179,8 +174,6 @@ export default function ReportDashboard() {
                       <td><b>{e.full_name}</b></td><td>{e.department || '-'}</td><td>{e.position || '-'}</td>
                       {sec.visit && <td className="num">{e.visits}</td>}
                       {sec.leave && <td className="num">{fmtNum(e.leave_days)}</td>}
-                      {sec.attendance && <td className="num">{e.late}</td>}
-                      {sec.attendance && <td className="num">{e.absent}</td>}
                       {sec.ot && <td className="num">{fmtNum(e.ot_hours)}h</td>}
                       <td>{e.pending > 0 ? <span className="badge pending">รออนุมัติ {e.pending}</span> : <span className="badge approved">ปกติ</span>}</td>
                       <td><Link className="btn btn-outline btn-sm" to={detailQuery(e.id)}>View Report</Link></td>
@@ -199,15 +192,12 @@ export default function ReportDashboard() {
                     <div className="rp-emp-stats">
                       {sec.visit && <div><span>Visit</span><b>{e.visits}</b></div>}
                       {sec.leave && <div><span>Leave</span><b>{fmtNum(e.leave_days)}</b></div>}
-                      {sec.attendance && <div><span>Late</span><b>{e.late}</b></div>}
-                      {sec.attendance && <div><span>Absent</span><b>{e.absent}</b></div>}
                       {sec.ot && <div><span>OT</span><b>{fmtNum(e.ot_hours)}h</b></div>}
                     </div>
                     <Link className="btn btn-outline btn-sm" to={detailQuery(e.id)}>View Report</Link>
                   </div>
                 )) : <div className="empty">ไม่พบพนักงาน</div>}
               </div>
-              {sec.attendance && <p className="rp-note">{data.attendance_note}</p>}
             </div>
           </div>
         </>

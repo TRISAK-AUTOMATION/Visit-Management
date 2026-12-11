@@ -18,7 +18,6 @@ export const TYPES = [
   { v: 'all', label: 'ทั้งหมด' },
   { v: 'visit', label: 'Visit' },
   { v: 'leave', label: 'Leave' },
-  { v: 'attendance', label: 'Attendance (มาสาย/ขาดงาน)' },
   { v: 'ot', label: 'OT' }
 ];
 
@@ -76,8 +75,9 @@ export function filtersToQuery(f, { withEmployee = true } = {}) {
 
 // แสดงส่วนไหนบ้างตามประเภทรายงานที่เลือก
 export function visibleSections(type) {
-  const all = type === 'all';
-  return { visit: all || type === 'visit', leave: all || type === 'leave', attendance: all || type === 'attendance', ot: all || type === 'ot' };
+  // ประเภทที่ไม่รู้จัก (เช่นลิงก์เก่า type=attendance ที่เลิกใช้แล้ว) = แสดงทั้งหมด
+  const all = !['visit', 'leave', 'ot'].includes(type);
+  return { visit: all || type === 'visit', leave: all || type === 'leave', ot: all || type === 'ot' };
 }
 
 export const fmtNum = (n) => (Number.isInteger(Number(n)) ? String(Number(n)) : Number(n).toFixed(1));

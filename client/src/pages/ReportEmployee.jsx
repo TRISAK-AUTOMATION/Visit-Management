@@ -151,8 +151,6 @@ export default function ReportEmployee() {
           <div className="rp-cards rp-cards-5">
             {sec.visit && <SummaryCard icon="🚗" tone="blue" label="Customer Visit" value={data.summary.visits} unit="ครั้ง" hint="ที่อนุมัติแล้ว" />}
             {sec.leave && <SummaryCard icon="🏖" tone="gray" label="Leave" value={fmtNum(data.summary.leave_days)} unit="วัน" hint="วันลาที่อนุมัติแล้ว" />}
-            {sec.attendance && <SummaryCard icon="⏱" tone="red" label="Late" value={data.summary.late} unit="ครั้ง" hint="ยอดสะสมจาก KPI" />}
-            {sec.attendance && <SummaryCard icon="⛔" tone="red" label="Absent" value={data.summary.absent} unit="ครั้ง" hint="ยอดสะสมจาก KPI" />}
             {sec.ot && <SummaryCard icon="⏰" tone="orange" label="OT" value={fmtNum(data.summary.ot_hours)} unit="ชม." hint="ชั่วโมง OT ที่อนุมัติแล้ว" />}
           </div>
 
@@ -192,17 +190,11 @@ export default function ReportEmployee() {
             </div>
           )}
 
-          {/* Attendance & Leave */}
-          {(sec.leave || sec.attendance) && (
+          {/* Leave */}
+          {sec.leave && (
             <div className="card rp-section">
-              <div className="card-head"><h3>Attendance &amp; Leave</h3><span className="muted rp-small">{data.leaves.length} รายการ</span></div>
+              <div className="card-head"><h3>Leave</h3><span className="muted rp-small">{data.leaves.length} รายการ</span></div>
               <div className="card-body">
-                {sec.attendance && (
-                  <div className="rp-info">
-                    <b>มาสาย {data.summary.late} ครั้ง · ขาดงาน {data.summary.absent} ครั้ง</b> (ยอดสะสม)<br />
-                    <span>{data.attendance_note}</span>
-                  </div>
-                )}
                 {sec.leave && (
                   <>
                     <div className="rp-two">

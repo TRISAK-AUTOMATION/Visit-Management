@@ -48,7 +48,7 @@ export default function ReportHubCards({ period, baseDelay = 0 }) {
     },
     mgr ? {
       key: 'summary', to: '/report/summary', tone: 'purple', icon: 'users', title: 'Employee Summary',
-      th: 'รายงานสรุปพนักงานทั้งหมด', desc: 'สรุปภาพรวมการทำงานของพนักงานทุกคน (Visit / OT / Leave / Late / Absent)',
+      th: 'รายงานสรุปพนักงานทั้งหมด', desc: 'สรุปภาพรวมการทำงานของพนักงานทุกคน (Visit / OT / Leave)',
       stat: data ? data.employees : null, unit: 'คน', sub: 'คลิกเพื่อดูสรุปรายบุคคล'
     } : {
       key: 'summary', to: me ? `/report/employee/${me.id}` : '/report', tone: 'purple', icon: 'user', title: 'My Summary',
